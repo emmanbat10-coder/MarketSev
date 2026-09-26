@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "326602274430",
+    "project_id": "marketsev-eb9f2",
+    "storage_bucket": "marketsev-eb9f2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:326602274430:android:c132678df0e410b1ce4a2f",
+        "android_client_info": {
+          "package_name": "com.marketrdc.MarketSev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBeQG8oU_dhM2z1G9a9eCntMBYRxAgVhOE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
