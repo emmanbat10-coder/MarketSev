@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -430,7 +430,7 @@ export default function MerchantPage() {
                   </div>
 
                   <Link
-                    href="/produits"
+                    href="/marchand/produits"
                     className="text-slate-300 transition hover:text-emerald-500"
                   >
                     <ArrowRight className="h-5 w-5" />
@@ -488,7 +488,7 @@ export default function MerchantPage() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Link
-                    href="/produits/nouveau"
+                    href="/marchand/produits/nouveau"
                     className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
                   >
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50">
@@ -508,7 +508,7 @@ export default function MerchantPage() {
                   </Link>
 
                   <Link
-                    href="/produits"
+                    href="/marchand/produits"
                     className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
                   >
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50">

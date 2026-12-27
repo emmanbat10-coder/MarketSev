@@ -46,6 +46,9 @@ import {
   ShieldAlert,
   MapPin,
   Navigation,
+  LayoutDashboard,
+  Store,
+  ExternalLink,
 } from "lucide-react-native";
 
 
@@ -279,10 +282,65 @@ export default function MerchantProfileView({
 
 
       // =================================================
-      // FAVORIS
+      // FAVORIS / ABONNÉS À LA BOUTIQUE
       // =================================================
 
-      setFavoritesCount(0);
+      if (storeData?.id) {
+
+        const {
+          count: favoriteCount,
+          error: favoriteError,
+        } =
+          await supabase
+
+            .from("store_notification_subscriptions")
+
+            .select(
+              "*",
+              {
+                count: "exact",
+                head: true,
+              }
+            )
+
+            .eq(
+              "store_id",
+              storeData.id
+            )
+
+            .eq(
+              "enabled",
+              true
+            );
+
+
+        if (favoriteError) {
+
+          console.log(
+            "Erreur favoris :",
+            favoriteError
+          );
+
+          setFavoritesCount(0);
+
+        } else {
+
+          console.log(
+            "NOMBRE DE FAVORIS :",
+            favoriteCount
+          );
+
+          setFavoritesCount(
+            favoriteCount || 0
+          );
+
+        }
+
+      } else {
+
+        setFavoritesCount(0);
+
+      }
 
 
       // =================================================
@@ -319,6 +377,11 @@ export default function MerchantProfileView({
           setSubscription(null);
 
         } else {
+
+          console.log(
+            "ABONNEMENT :",
+            subscriptionData
+          );
 
           setSubscription(
             subscriptionData
@@ -418,7 +481,7 @@ export default function MerchantProfileView({
 
           "Autorisation nécessaire",
 
-          "MarketSev a besoin de votre position pour enregistrer l'emplacement de votre boutique. Autorisez la localisation puis réessayez."
+          "Marchiva a besoin de votre position pour enregistrer l'emplacement de votre boutique. Autorisez la localisation puis réessayez."
 
         );
 
@@ -585,6 +648,105 @@ export default function MerchantProfileView({
 
 
   // =====================================================
+  // ABONNEMENT EXPIRÉ ?
+  // =====================================================
+
+  const isSubscriptionExpired = (() => {
+
+    if (!subscription) {
+
+      return true;
+
+    }
+
+
+    const subscriptionStatus =
+      String(
+        subscription?.status ||
+        subscription?.statut ||
+        ""
+      )
+        .toLowerCase()
+        .trim();
+
+
+    if (
+
+      subscriptionStatus === "expired" ||
+
+      subscriptionStatus === "expire" ||
+
+      subscriptionStatus === "expiré" ||
+
+      subscriptionStatus === "expiree" ||
+
+      subscriptionStatus === "inactive" ||
+
+      subscriptionStatus === "inactif" ||
+
+      subscriptionStatus === "terminated" ||
+
+      subscriptionStatus === "canceled" ||
+
+      subscriptionStatus === "cancelled"
+
+    ) {
+
+      return true;
+
+    }
+
+
+    const expirationDate =
+
+      subscription?.expires_at ||
+
+      subscription?.expiration_date ||
+
+      subscription?.expiry_date ||
+
+      subscription?.end_date ||
+
+      subscription?.ends_at ||
+
+      subscription?.date_fin ||
+
+      subscription?.date_expiration;
+
+
+    if (!expirationDate) {
+
+      return false;
+
+    }
+
+
+    const expiration =
+      new Date(
+        expirationDate
+      );
+
+
+    if (
+      Number.isNaN(
+        expiration.getTime()
+      )
+    ) {
+
+      return false;
+
+    }
+
+
+    return (
+      expiration.getTime() <
+      Date.now()
+    );
+
+  })();
+
+
+  // =====================================================
   // DATE DE SUSPENSION
   // =====================================================
 
@@ -634,6 +796,31 @@ export default function MerchantProfileView({
 
     router.push(
       "/merchant/edit-profile"
+    );
+
+  }
+
+
+  // =====================================================
+  // GESTION DE MA BOUTIQUE
+  // =====================================================
+
+  function openStoreManagement() {
+
+    if (!store?.id) {
+
+      Alert.alert(
+        "Boutique introuvable",
+        "Votre boutique est introuvable."
+      );
+
+      return;
+
+    }
+
+
+    router.push(
+      "/merchant/gestion-boutique"
     );
 
   }
@@ -762,10 +949,6 @@ export default function MerchantProfileView({
 
     }
 
-
-    // =================================================
-    // BOUTIQUE SUSPENDUE
-    // =================================================
 
     if (store.is_suspended === true) {
 
@@ -1096,6 +1279,142 @@ export default function MerchantProfileView({
 
 
       {/* =================================================
+          ABONNEMENT EXPIRÉ
+      ================================================= */}
+
+      {isSubscriptionExpired && store && (
+
+        <View
+          style={
+            styles.expiredSubscriptionCard
+          }
+        >
+
+          <View
+            style={
+              styles.expiredTopBar
+            }
+          />
+
+
+          <View
+            style={
+              styles.expiredContent
+            }
+          >
+
+            <View
+              style={
+                styles.expiredIconContainer
+              }
+            >
+
+              <AlertTriangle
+                size={27}
+                color="#DC2626"
+                strokeWidth={2.4}
+              />
+
+            </View>
+
+
+            <View
+              style={
+                styles.expiredTextContainer
+              }
+            >
+
+              <Text
+                style={
+                  styles.expiredTitle
+                }
+              >
+                Votre boutique a expiré
+              </Text>
+
+
+              <Text
+                style={
+                  styles.expiredDescription
+                }
+              >
+                Votre abonnement est arrivé à
+                expiration. Votre boutique n'est
+                actuellement plus visible par les
+                clients sur Marchiva.
+              </Text>
+
+            </View>
+
+          </View>
+
+
+          <View
+            style={
+              styles.expiredInfoBox
+            }
+          >
+
+            <Text
+              style={
+                styles.expiredInfoText
+              }
+            >
+              Pour réactiver votre boutique et
+              continuer à proposer vos produits
+              aux clients, vous devez renouveler
+              votre abonnement.
+            </Text>
+
+          </View>
+
+
+          <TouchableOpacity
+
+            activeOpacity={
+              0.82
+            }
+
+            onPress={
+              openSubscription
+            }
+
+            style={
+              styles.expiredRenewButton
+            }
+
+          >
+
+            <Calendar
+              size={18}
+              color="#FFFFFF"
+              strokeWidth={2.4}
+            />
+
+
+            <Text
+              style={
+                styles.expiredRenewButtonText
+              }
+            >
+              Renouveler mon abonnement
+            </Text>
+
+
+            <ChevronRight
+              size={19}
+              color="#FFFFFF"
+              strokeWidth={2.4}
+            />
+
+          </TouchableOpacity>
+
+        </View>
+
+      )}
+
+
+      {/* =================================================
           CARTE BOUTIQUE SUSPENDUE
       ================================================= */}
 
@@ -1253,7 +1572,7 @@ export default function MerchantProfileView({
               }
             >
               Contactez l'administration de
-              MarketSev si vous pensez que cette
+              Marchiva si vous pensez que cette
               suspension est une erreur.
             </Text>
 
@@ -1279,6 +1598,103 @@ export default function MerchantProfileView({
         }
 
       />
+
+
+      {/* =================================================
+          GESTION DE MA BOUTIQUE
+      ================================================= */}
+
+      <TouchableOpacity
+
+        activeOpacity={
+          0.84
+        }
+
+        onPress={
+          openStoreManagement
+        }
+
+        disabled={
+          !store?.id
+        }
+
+        style={[
+          styles.storeManagementCard,
+          !store?.id &&
+          styles.storeManagementCardDisabled,
+        ]}
+
+      >
+
+        <View
+          style={
+            styles.storeManagementIcon
+          }
+        >
+
+          <LayoutDashboard
+            size={25}
+            color={
+              Colors.primary
+            }
+            strokeWidth={2.3}
+          />
+
+        </View>
+
+
+        <View
+          style={
+            styles.storeManagementContent
+          }
+        >
+
+          <Text
+            style={
+              styles.storeManagementEyebrow
+            }
+          >
+            ESPACE COMMERÇANT
+          </Text>
+
+
+          <Text
+            style={
+              styles.storeManagementTitle
+            }
+          >
+            Gestion de ma boutique
+          </Text>
+
+
+          <Text
+            style={
+              styles.storeManagementSubtitle
+            }
+          >
+            Produits, stock, ventes, dépenses et rapports
+          </Text>
+
+        </View>
+
+
+        <View
+          style={
+            styles.storeManagementArrow
+          }
+        >
+
+          <ChevronRight
+            size={20}
+            color={
+              Colors.primary
+            }
+            strokeWidth={2.4}
+          />
+
+        </View>
+
+      </TouchableOpacity>
 
 
       {/* =================================================
@@ -1372,10 +1788,6 @@ export default function MerchantProfileView({
           }
         >
 
-          {/* =================================================
-              ICÔNE
-          ================================================= */}
-
           <View
             style={
               styles.locationIconContainer
@@ -1407,15 +1819,20 @@ export default function MerchantProfileView({
           </View>
 
 
-          {/* =================================================
-              CONTENU
-          ================================================= */}
-
           <View
             style={
               styles.locationContent
             }
           >
+
+            <Text
+              style={
+                styles.locationEyebrow
+              }
+            >
+              LOCALISATION
+            </Text>
+
 
             <Text
               style={
@@ -1426,15 +1843,32 @@ export default function MerchantProfileView({
             </Text>
 
 
-            <Text
+            <View
               style={
-                styles.locationStatus
+                styles.locationStatusRow
               }
             >
-              {hasLocation
-                ? "Position enregistrée"
-                : "Position non encore enregistrée"}
-            </Text>
+
+              <View
+                style={[
+                  styles.locationStatusDot,
+                  hasLocation
+                    ? styles.locationStatusDotActive
+                    : styles.locationStatusDotInactive,
+                ]}
+              />
+
+              <Text
+                style={
+                  styles.locationStatus
+                }
+              >
+                {hasLocation
+                  ? "Position enregistrée"
+                  : "Position non encore enregistrée"}
+              </Text>
+
+            </View>
 
 
             <Text
@@ -1452,14 +1886,10 @@ export default function MerchantProfileView({
             </Text>
 
 
-            {/* =================================================
-                BOUTON
-            ================================================= */}
-
             <TouchableOpacity
 
               activeOpacity={
-                0.8
+                0.82
               }
 
               disabled={
@@ -1489,7 +1919,7 @@ export default function MerchantProfileView({
               ) : (
 
                 <MapPin
-                  size={16}
+                  size={17}
                   color="#FFFFFF"
                   strokeWidth={2.4}
                 />
@@ -1513,11 +1943,100 @@ export default function MerchantProfileView({
                 }
               </Text>
 
+
+              {!locationLoading && (
+
+                <ChevronRight
+                  size={17}
+                  color="#FFFFFF"
+                  strokeWidth={2.4}
+                />
+
+              )}
+
             </TouchableOpacity>
 
           </View>
 
         </View>
+
+      )}
+
+
+      {/* =================================================
+          BOUTIQUE PUBLIQUE
+      ================================================= */}
+
+      {store && !isSuspended && (
+
+        <TouchableOpacity
+
+          activeOpacity={
+            0.82
+          }
+
+          onPress={
+            openMyStore
+          }
+
+          style={
+            styles.publicStoreButton
+          }
+
+        >
+
+          <View
+            style={
+              styles.publicStoreIcon
+            }
+          >
+
+            <Store
+              size={20}
+              color={
+                Colors.primary
+              }
+              strokeWidth={2.2}
+            />
+
+          </View>
+
+
+          <View
+            style={
+              styles.publicStoreContent
+            }
+          >
+
+            <Text
+              style={
+                styles.publicStoreTitle
+              }
+            >
+              Voir ma boutique publique
+            </Text>
+
+
+            <Text
+              style={
+                styles.publicStoreSubtitle
+              }
+            >
+              Consultez la boutique telle que les clients la voient
+            </Text>
+
+          </View>
+
+
+          <ExternalLink
+            size={19}
+            color={
+              Colors.primary
+            }
+            strokeWidth={2.2}
+          />
+
+        </TouchableOpacity>
 
       )}
 
@@ -1544,7 +2063,7 @@ export default function MerchantProfileView({
         <TouchableOpacity
 
           activeOpacity={
-            0.75
+            0.78
           }
 
           disabled={
@@ -1666,7 +2185,7 @@ export default function MerchantProfileView({
           styles.version
         }
       >
-        MarketSev • Version 1.0.0
+        Marchiva • Version 1.0.0
       </Text>
 
     </ScrollView>
@@ -1738,10 +2257,10 @@ const styles =
 
 
     // ===================================================
-    // LOCALISATION
+    // ABONNEMENT EXPIRÉ
     // ===================================================
 
-    locationCard: {
+    expiredSubscriptionCard: {
 
       width:
         "100%",
@@ -1755,51 +2274,85 @@ const styles =
       marginTop:
         18,
 
-      padding:
-        16,
+      marginBottom:
+        4,
 
-      flexDirection:
-        "row",
+      overflow:
+        "hidden",
 
       borderWidth:
         1,
 
       borderColor:
-        "#DCFCE7",
+        "#FECACA",
 
       shadowColor:
-        "#000000",
+        "#7F1D1D",
 
       shadowOffset: {
         width: 0,
-        height: 3,
+        height: 5,
       },
 
       shadowOpacity:
-        0.05,
+        0.08,
 
       shadowRadius:
-        8,
+        12,
 
       elevation:
-        2,
+        3,
 
     },
 
 
-    locationIconContainer: {
-
-      width:
-        48,
+    expiredTopBar: {
 
       height:
-        48,
+        5,
 
-      borderRadius:
-        15,
+      width:
+        "100%",
 
       backgroundColor:
-        "#F0FDF4",
+        "#EF4444",
+
+    },
+
+
+    expiredContent: {
+
+      flexDirection:
+        "row",
+
+      alignItems:
+        "center",
+
+      paddingHorizontal:
+        16,
+
+      paddingTop:
+        17,
+
+      paddingBottom:
+        13,
+
+    },
+
+
+    expiredIconContainer: {
+
+      width:
+        52,
+
+      height:
+        52,
+
+      borderRadius:
+        16,
+
+      backgroundColor:
+        "#FEF2F2",
 
       justifyContent:
         "center",
@@ -1811,12 +2364,12 @@ const styles =
         1,
 
       borderColor:
-        "#BBF7D0",
+        "#FECACA",
 
     },
 
 
-    locationContent: {
+    expiredTextContainer: {
 
       flex:
         1,
@@ -1827,47 +2380,30 @@ const styles =
     },
 
 
-    locationTitle: {
+    expiredTitle: {
 
       fontSize:
-        16,
+        18,
 
       fontWeight:
         "900",
 
       color:
-        "#0F172A",
+        "#B91C1C",
 
     },
 
 
-    locationStatus: {
+    expiredDescription: {
 
       marginTop:
-        4,
+        5,
 
       fontSize:
-        12,
-
-      fontWeight:
-        "800",
-
-      color:
-        Colors.primary,
-
-    },
-
-
-    locationDescription: {
-
-      marginTop:
-        7,
-
-      fontSize:
-        12,
+        13,
 
       lineHeight:
-        18,
+        19,
 
       color:
         "#64748B",
@@ -1875,29 +2411,65 @@ const styles =
     },
 
 
-    // ===================================================
-    // BOUTON LOCALISATION
-    // ===================================================
+    expiredInfoBox: {
 
-    locationButton: {
+      marginHorizontal:
+        16,
 
-      alignSelf:
-        "flex-start",
+      marginBottom:
+        13,
 
-      marginTop:
-        12,
-
-      minHeight:
-        38,
-
-      paddingHorizontal:
+      padding:
         13,
 
       borderRadius:
-        11,
+        14,
 
       backgroundColor:
-        Colors.primary,
+        "#FFF7ED",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#FED7AA",
+
+    },
+
+
+    expiredInfoText: {
+
+      fontSize:
+        13,
+
+      lineHeight:
+        19,
+
+      color:
+        "#7C2D12",
+
+      fontWeight:
+        "600",
+
+    },
+
+
+    expiredRenewButton: {
+
+      marginHorizontal:
+        16,
+
+      marginBottom:
+        16,
+
+      minHeight:
+        48,
+
+      borderRadius:
+        14,
+
+      backgroundColor:
+        "#DC2626",
 
       flexDirection:
         "row",
@@ -1908,27 +2480,42 @@ const styles =
       justifyContent:
         "center",
 
+      paddingHorizontal:
+        14,
+
+      shadowColor:
+        "#991B1B",
+
+      shadowOffset: {
+        width: 0,
+        height: 4,
+      },
+
+      shadowOpacity:
+        0.16,
+
+      shadowRadius:
+        8,
+
+      elevation:
+        3,
+
     },
 
 
-    locationButtonDisabled: {
+    expiredRenewButtonText: {
 
-      opacity:
-        0.65,
-
-    },
-
-
-    locationButtonText: {
+      flex:
+        1,
 
       marginLeft:
-        6,
+        8,
 
       fontSize:
-        12,
+        13,
 
       fontWeight:
-        "800",
+        "900",
 
       color:
         "#FFFFFF",
@@ -1937,7 +2524,7 @@ const styles =
 
 
     // ===================================================
-    // CARTE SUSPENSION
+    // SUSPENSION
     // ===================================================
 
     suspendedCard: {
@@ -1967,18 +2554,18 @@ const styles =
         "#FECACA",
 
       shadowColor:
-        "#000000",
+        "#7F1D1D",
 
       shadowOffset: {
         width: 0,
-        height: 4,
+        height: 5,
       },
 
       shadowOpacity:
         0.08,
 
       shadowRadius:
-        10,
+        12,
 
       elevation:
         3,
@@ -2029,7 +2616,7 @@ const styles =
         52,
 
       borderRadius:
-        17,
+        16,
 
       backgroundColor:
         "#FEF2F2",
@@ -2090,10 +2677,6 @@ const styles =
 
     },
 
-
-    // ===================================================
-    // MOTIF
-    // ===================================================
 
     reasonBox: {
 
@@ -2166,10 +2749,6 @@ const styles =
     },
 
 
-    // ===================================================
-    // DATE SUSPENSION
-    // ===================================================
-
     suspensionDate: {
 
       flexDirection:
@@ -2200,10 +2779,6 @@ const styles =
 
     },
 
-
-    // ===================================================
-    // INFORMATION
-    // ===================================================
 
     suspendedInfo: {
 
@@ -2243,13 +2818,597 @@ const styles =
 
 
     // ===================================================
+    // GESTION DE MA BOUTIQUE
+    // ===================================================
+
+    storeManagementCard: {
+
+      width:
+        "100%",
+
+      backgroundColor:
+        "#FFFFFF",
+
+      borderRadius:
+        20,
+
+      marginTop:
+        18,
+
+      padding:
+        15,
+
+      flexDirection:
+        "row",
+
+      alignItems:
+        "center",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#BBF7D0",
+
+      shadowColor:
+        "#166534",
+
+      shadowOffset: {
+        width: 0,
+        height: 5,
+      },
+
+      shadowOpacity:
+        0.08,
+
+      shadowRadius:
+        12,
+
+      elevation:
+        3,
+
+    },
+
+
+    storeManagementCardDisabled: {
+
+      opacity:
+        0.6,
+
+    },
+
+
+    storeManagementIcon: {
+
+      width:
+        54,
+
+      height:
+        54,
+
+      borderRadius:
+        17,
+
+      backgroundColor:
+        "#ECFDF5",
+
+      justifyContent:
+        "center",
+
+      alignItems:
+        "center",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#BBF7D0",
+
+    },
+
+
+    storeManagementContent: {
+
+      flex:
+        1,
+
+      marginLeft:
+        13,
+
+      paddingRight:
+        7,
+
+    },
+
+
+    storeManagementEyebrow: {
+
+      fontSize:
+        9,
+
+      fontWeight:
+        "900",
+
+      letterSpacing:
+        0.9,
+
+      color:
+        "#16A34A",
+
+    },
+
+
+    storeManagementTitle: {
+
+      marginTop:
+        3,
+
+      fontSize:
+        16,
+
+      fontWeight:
+        "900",
+
+      color:
+        "#0F172A",
+
+    },
+
+
+    storeManagementSubtitle: {
+
+      marginTop:
+        4,
+
+      fontSize:
+        11,
+
+      lineHeight:
+        17,
+
+      color:
+        "#64748B",
+
+    },
+
+
+    storeManagementArrow: {
+
+      width:
+        38,
+
+      height:
+        38,
+
+      borderRadius:
+        12,
+
+      backgroundColor:
+        "#F0FDF4",
+
+      justifyContent:
+        "center",
+
+      alignItems:
+        "center",
+
+    },
+
+
+    // ===================================================
+    // LOCALISATION
+    // ===================================================
+
+    locationCard: {
+
+      width:
+        "100%",
+
+      backgroundColor:
+        "#FFFFFF",
+
+      borderRadius:
+        20,
+
+      marginTop:
+        18,
+
+      padding:
+        16,
+
+      flexDirection:
+        "row",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#DCFCE7",
+
+      shadowColor:
+        "#166534",
+
+      shadowOffset: {
+        width: 0,
+        height: 4,
+      },
+
+      shadowOpacity:
+        0.06,
+
+      shadowRadius:
+        10,
+
+      elevation:
+        2,
+
+    },
+
+
+    locationIconContainer: {
+
+      width:
+        50,
+
+      height:
+        50,
+
+      borderRadius:
+        16,
+
+      backgroundColor:
+        "#F0FDF4",
+
+      justifyContent:
+        "center",
+
+      alignItems:
+        "center",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#BBF7D0",
+
+    },
+
+
+    locationContent: {
+
+      flex:
+        1,
+
+      marginLeft:
+        13,
+
+    },
+
+
+    locationEyebrow: {
+
+      fontSize:
+        9,
+
+      fontWeight:
+        "900",
+
+      letterSpacing:
+        0.8,
+
+      color:
+        "#16A34A",
+
+    },
+
+
+    locationTitle: {
+
+      marginTop:
+        3,
+
+      fontSize:
+        16,
+
+      fontWeight:
+        "900",
+
+      color:
+        "#0F172A",
+
+    },
+
+
+    locationStatusRow: {
+
+      flexDirection:
+        "row",
+
+      alignItems:
+        "center",
+
+      marginTop:
+        6,
+
+    },
+
+
+    locationStatusDot: {
+
+      width:
+        7,
+
+      height:
+        7,
+
+      borderRadius:
+        4,
+
+      marginRight:
+        6,
+
+    },
+
+
+    locationStatusDotActive: {
+
+      backgroundColor:
+        "#22C55E",
+
+    },
+
+
+    locationStatusDotInactive: {
+
+      backgroundColor:
+        "#94A3B8",
+
+    },
+
+
+    locationStatus: {
+
+      fontSize:
+        12,
+
+      fontWeight:
+        "800",
+
+      color:
+        "#475569",
+
+    },
+
+
+    locationDescription: {
+
+      marginTop:
+        8,
+
+      fontSize:
+        12,
+
+      lineHeight:
+        18,
+
+      color:
+        "#64748B",
+
+    },
+
+
+    locationButton: {
+
+      alignSelf:
+        "stretch",
+
+      marginTop:
+        13,
+
+      minHeight:
+        44,
+
+      paddingHorizontal:
+        13,
+
+      borderRadius:
+        13,
+
+      backgroundColor:
+        Colors.primary,
+
+      flexDirection:
+        "row",
+
+      alignItems:
+        "center",
+
+      justifyContent:
+        "center",
+
+      shadowColor:
+        "#166534",
+
+      shadowOffset: {
+        width: 0,
+        height: 3,
+      },
+
+      shadowOpacity:
+        0.16,
+
+      shadowRadius:
+        6,
+
+      elevation:
+        2,
+
+    },
+
+
+    locationButtonDisabled: {
+
+      opacity:
+        0.65,
+
+    },
+
+
+    locationButtonText: {
+
+      flex:
+        1,
+
+      marginLeft:
+        7,
+
+      fontSize:
+        12,
+
+      fontWeight:
+        "900",
+
+      color:
+        "#FFFFFF",
+
+    },
+
+
+    // ===================================================
+    // BOUTIQUE PUBLIQUE
+    // ===================================================
+
+    publicStoreButton: {
+
+      width:
+        "100%",
+
+      minHeight:
+        70,
+
+      marginTop:
+        14,
+
+      paddingHorizontal:
+        14,
+
+      paddingVertical:
+        12,
+
+      borderRadius:
+        17,
+
+      backgroundColor:
+        "#FFFFFF",
+
+      borderWidth:
+        1,
+
+      borderColor:
+        "#E2E8F0",
+
+      flexDirection:
+        "row",
+
+      alignItems:
+        "center",
+
+      shadowColor:
+        "#000000",
+
+      shadowOffset: {
+        width: 0,
+        height: 3,
+      },
+
+      shadowOpacity:
+        0.05,
+
+      shadowRadius:
+        8,
+
+      elevation:
+        2,
+
+    },
+
+
+    publicStoreIcon: {
+
+      width:
+        42,
+
+      height:
+        42,
+
+      borderRadius:
+        13,
+
+      backgroundColor:
+        "#ECFDF5",
+
+      justifyContent:
+        "center",
+
+      alignItems:
+        "center",
+
+    },
+
+
+    publicStoreContent: {
+
+      flex:
+        1,
+
+      marginLeft:
+        11,
+
+      paddingRight:
+        8,
+
+    },
+
+
+    publicStoreTitle: {
+
+      fontSize:
+        14,
+
+      fontWeight:
+        "900",
+
+      color:
+        "#0F172A",
+
+    },
+
+
+    publicStoreSubtitle: {
+
+      marginTop:
+        3,
+
+      fontSize:
+        10,
+
+      lineHeight:
+        15,
+
+      color:
+        "#64748B",
+
+    },
+
+
+    // ===================================================
     // DÉCONNEXION
     // ===================================================
 
     logoutSection: {
 
       marginTop:
-        26,
+        28,
 
       marginBottom:
         8,
@@ -2263,7 +3422,7 @@ const styles =
         18,
 
       fontWeight:
-        "800",
+        "900",
 
       color:
         "#0F172A",
@@ -2277,7 +3436,7 @@ const styles =
     logoutButton: {
 
       minHeight:
-        72,
+        74,
 
       width:
         "100%",
@@ -2304,7 +3463,7 @@ const styles =
         14,
 
       shadowColor:
-        "#000000",
+        "#7F1D1D",
 
       shadowOffset: {
         width: 0,
@@ -2312,7 +3471,7 @@ const styles =
       },
 
       shadowOpacity:
-        0.05,
+        0.06,
 
       shadowRadius:
         8,
@@ -2334,13 +3493,13 @@ const styles =
     logoutIconContainer: {
 
       width:
-        46,
+        48,
 
       height:
-        46,
+        48,
 
       borderRadius:
-        14,
+        15,
 
       backgroundColor:
         "#FEF2F2",
@@ -2371,7 +3530,7 @@ const styles =
         15,
 
       fontWeight:
-        "800",
+        "900",
 
       color:
         "#B91C1C",
@@ -2396,13 +3555,13 @@ const styles =
     logoutArrow: {
 
       width:
-        34,
+        36,
 
       height:
-        34,
+        36,
 
       borderRadius:
-        10,
+        11,
 
       backgroundColor:
         "#FEF2F2",

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import {
   MapPin,
   ArrowLeft,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 
 const FAVORITES_KEY = "marketsev_favorites";
@@ -41,10 +43,6 @@ export default function FavoritesPage() {
   const [toRemove, setToRemove] = useState<FavoriteItem | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // =========================================================
-  // CHARGER LES FAVORIS
-  // =========================================================
-
   const loadFavorites = useCallback(() => {
     try {
       setLoading(true);
@@ -65,26 +63,29 @@ export default function FavoritesPage() {
 
       setFavorites(parsed);
     } catch (error) {
-      console.log("Erreur chargement favoris:", error);
+      console.error("Erreur chargement favoris:", error);
       setFavorites([]);
+      setErrorMessage("Impossible de charger vos favoris.");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // =========================================================
-  // ACTUALISATION AUTOMATIQUE (Ã©quivalent useFocusEffect)
-  // =========================================================
-
   useEffect(() => {
     loadFavorites();
 
     const onFocus = () => loadFavorites();
+
     const onVisibility = () => {
-      if (document.visibilityState === "visible") loadFavorites();
+      if (document.visibilityState === "visible") {
+        loadFavorites();
+      }
     };
+
     const onStorage = (e: StorageEvent) => {
-      if (e.key === FAVORITES_KEY || e.key === null) loadFavorites();
+      if (e.key === FAVORITES_KEY || e.key === null) {
+        loadFavorites();
+      }
     };
 
     window.addEventListener("focus", onFocus);
@@ -98,16 +99,13 @@ export default function FavoritesPage() {
     };
   }, [loadFavorites]);
 
-  // =========================================================
-  // COMPTEURS
-  // =========================================================
+  const productFavorites = favorites.filter(
+    (item) => item.type === "product"
+  );
 
-  const productFavorites = favorites.filter((item) => item.type === "product");
-  const storeFavorites = favorites.filter((item) => item.type === "store");
-
-  // =========================================================
-  // FAVORIS AFFICHÃ‰S
-  // =========================================================
+  const storeFavorites = favorites.filter(
+    (item) => item.type === "store"
+  );
 
   const displayedFavorites =
     activeTab === "product"
@@ -115,10 +113,6 @@ export default function FavoritesPage() {
       : activeTab === "store"
         ? storeFavorites
         : favorites;
-
-  // =========================================================
-  // SUPPRIMER UN FAVORI
-  // =========================================================
 
   const removeFavorite = (item: FavoriteItem) => {
     try {
@@ -133,23 +127,17 @@ export default function FavoritesPage() {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(nextFavorites));
       setFavorites(nextFavorites);
     } catch (error) {
-      console.log("Erreur suppression favori:", error);
-      setErrorMessage("Impossible de supprimer ce favori pour le moment.");
+      console.error("Erreur suppression favori:", error);
+      setErrorMessage(
+        "Impossible de supprimer ce favori pour le moment."
+      );
     }
   };
-
-  // =========================================================
-  // CONFIRMATION SUPPRESSION
-  // =========================================================
 
   const confirmRemove = (item: FavoriteItem) => {
     setErrorMessage(null);
     setToRemove(item);
   };
-
-  // =========================================================
-  // OUVRIR UN FAVORI
-  // =========================================================
 
   const openFavorite = (item: FavoriteItem) => {
     if (item.type === "store") {
@@ -160,16 +148,17 @@ export default function FavoritesPage() {
     router.push(`/product/${item.id}`);
   };
 
-  // =========================================================
-  // FORMAT PRIX
-  // =========================================================
-
   const formatPrice = (item: FavoriteItem) => {
     if (item.prix !== null && item.prix !== undefined) {
       const price = Number(item.prix);
 
       if (Number.isFinite(price)) {
-        return `${price.toLocaleString("fr-FR")} ${String(item.monnaie || "USD").toUpperCase() === "CDF" ? "CDF" : "USD"}`;
+        const currency =
+          String(item.monnaie || "USD").toUpperCase() === "CDF"
+            ? "CDF"
+            : "USD";
+
+        return `${price.toLocaleString("fr-FR")} ${currency}`;
       }
     }
 
@@ -184,295 +173,286 @@ export default function FavoritesPage() {
     return null;
   };
 
-  // =========================================================
-  // ADRESSE BOUTIQUE
-  // =========================================================
-
   const getStoreLocation = (item: FavoriteItem) => {
-    const parts = [item.quartier, item.commune, item.ville].filter(
-      (value) => value && String(value).trim()
-    );
+    const parts = [
+      item.quartier,
+      item.commune,
+      item.ville,
+    ].filter((value) => value && String(value).trim());
 
     if (parts.length === 0) {
-      return "Localisation non renseignÃ©e";
+      return "Localisation non renseignée";
     }
 
     return parts.join(", ");
   };
 
-  // =========================================================
-  // PROPS D'ACCESSIBILITÃ‰ POUR CARTE CLIQUABLE
-  // =========================================================
-
-  const clickableProps = (item: FavoriteItem) => ({
-    role: "link" as const,
-    tabIndex: 0,
-    onClick: () => openFavorite(item),
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        openFavorite(item);
-      }
-    },
-  });
-
-  // =========================================================
-  // BOUTON SUPPRIMER
-  // =========================================================
-
   const DeleteButton = ({ item }: { item: FavoriteItem }) => (
     <button
       type="button"
-      aria-label="Retirer des favoris"
+      aria-label={`Retirer ${item.nom} des favoris`}
       onClick={(e) => {
         e.stopPropagation();
         confirmRemove(item);
       }}
       onKeyDown={(e) => e.stopPropagation()}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-500 dark:text-slate-500 dark:hover:bg-red-500/10"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
     >
-      <Trash2 size={17} strokeWidth={2} />
+      <Trash2 size={18} strokeWidth={1.9} />
     </button>
   );
-
-  // =========================================================
-  // CARTE PRODUIT
-  // =========================================================
 
   const renderProductCard = (item: FavoriteItem) => {
     const price = formatPrice(item);
 
     return (
-      <div
+      <article
         key={`product-${item.id}`}
-        {...clickableProps(item)}
-        className="group flex cursor-pointer gap-4 rounded-3xl border border-slate-200 bg-white p-3 shadow-sm outline-none transition duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500/50"
+        role="link"
+        tabIndex={0}
+        aria-label={`Voir le produit ${item.nom || ""}`}
+        onClick={() => openFavorite(item)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openFavorite(item);
+          }
+        }}
+        className="group flex min-w-0 cursor-pointer gap-3 rounded-[24px] border border-slate-100 bg-white p-3 shadow-[0_4px_20px_rgba(15,23,42,0.035)] outline-none transition-all duration-200 hover:-translate-y-1 hover:border-emerald-100 hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] focus-visible:ring-2 focus-visible:ring-emerald-500 sm:gap-4 sm:p-4"
       >
-        <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 dark:bg-slate-800 sm:h-32 sm:w-32">
+        <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[19px] bg-slate-100 sm:h-32 sm:w-32">
           {item.image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={item.image}
               alt={item.nom || "Produit"}
               loading="lazy"
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+              decoding="async"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
-            <ShoppingBag
-              size={30}
-              strokeWidth={1.7}
-              className="text-slate-400"
-            />
+            <div className="flex h-full w-full items-center justify-center">
+              <ShoppingBag
+                size={30}
+                strokeWidth={1.5}
+                className="text-slate-300"
+              />
+            </div>
           )}
 
-          <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 shadow dark:bg-slate-900/90">
-            <Heart size={14} className="fill-red-500 text-red-500" />
+          <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm">
+            <Heart size={15} className="fill-red-500 text-red-500" />
           </span>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col py-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-sm font-extrabold leading-snug text-slate-900 dark:text-slate-100 sm:text-base">
+        <div className="flex min-w-0 flex-1 flex-col py-0.5">
+          <div className="flex items-start justify-between gap-1">
+            <h3 className="line-clamp-2 text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
               {item.nom || "Produit"}
             </h3>
             <DeleteButton item={item} />
           </div>
 
           {price && (
-            <p className="mt-1 text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+            <p className="mt-1.5 text-base font-black text-emerald-600 sm:text-lg">
               {price}
             </p>
           )}
 
           {item.store_id && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <Store size={13} strokeWidth={2} />
-              <span className="truncate">Voir la boutique</span>
+            <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
+              <Store size={13} />
+              <span className="truncate">Produit en boutique</span>
             </div>
           )}
 
-          <div className="mt-auto flex items-center gap-1 pt-2 text-xs font-bold text-blue-600 transition group-hover:gap-2 dark:text-blue-400">
+          <div className="mt-auto flex items-center gap-1 pt-2 text-xs font-bold text-blue-600 transition-all group-hover:gap-2">
             Voir le produit
-            <ChevronRight size={16} />
+            <ChevronRight size={15} />
           </div>
         </div>
-      </div>
+      </article>
     );
   };
 
-  // =========================================================
-  // CARTE BOUTIQUE
-  // =========================================================
-
-  const renderStoreCard = (item: FavoriteItem) => {
-    return (
-      <div
-        key={`store-${item.id}`}
-        {...clickableProps(item)}
-        className="group flex cursor-pointer gap-4 rounded-3xl border border-slate-200 bg-white p-3 shadow-sm outline-none transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-500/50"
-      >
-        <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 dark:bg-slate-800 sm:h-32 sm:w-32">
-          {item.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={item.image}
-              alt={item.nom || "Boutique"}
-              loading="lazy"
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+  const renderStoreCard = (item: FavoriteItem) => (
+    <article
+      key={`store-${item.id}`}
+      role="link"
+      tabIndex={0}
+      aria-label={`Voir la boutique ${item.nom || ""}`}
+      onClick={() => openFavorite(item)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openFavorite(item);
+        }
+      }}
+      className="group flex min-w-0 cursor-pointer gap-3 rounded-[24px] border border-slate-100 bg-white p-3 shadow-[0_4px_20px_rgba(15,23,42,0.035)] outline-none transition-all duration-200 hover:-translate-y-1 hover:border-emerald-100 hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] focus-visible:ring-2 focus-visible:ring-emerald-500 sm:gap-4 sm:p-4"
+    >
+      <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[19px] bg-emerald-50 sm:h-32 sm:w-32">
+        {item.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={item.image}
+            alt={item.nom || "Boutique"}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <Store
+              size={32}
+              strokeWidth={1.5}
+              className="text-emerald-300"
             />
-          ) : (
-            <Store size={32} strokeWidth={1.7} className="text-slate-400" />
-          )}
+          </div>
+        )}
 
-          <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 shadow dark:bg-slate-900/90">
-            <Heart size={14} className="fill-red-500 text-red-500" />
-          </span>
+        <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm">
+          <Heart size={15} className="fill-red-500 text-red-500" />
+        </span>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col py-0.5">
+        <div className="flex items-start justify-between gap-1">
+          <h3 className="line-clamp-2 text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
+            {item.nom || "Boutique"}
+          </h3>
+          <DeleteButton item={item} />
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col py-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-sm font-extrabold leading-snug text-slate-900 dark:text-slate-100 sm:text-base">
-              {item.nom || "Boutique"}
-            </h3>
-            <DeleteButton item={item} />
-          </div>
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          Boutique enregistrée
+        </div>
 
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Boutique enregistrÃ©e
-          </div>
+        <div className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-slate-500">
+          <MapPin
+            size={14}
+            strokeWidth={2}
+            className="mt-0.5 shrink-0 text-slate-400"
+          />
+          <span className="line-clamp-2">{getStoreLocation(item)}</span>
+        </div>
 
-          <div className="mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            <MapPin size={13} strokeWidth={2} className="mt-0.5 shrink-0" />
-            <span className="line-clamp-2">{getStoreLocation(item)}</span>
-          </div>
-
-          <div className="mt-auto flex items-center gap-1 pt-2 text-xs font-bold text-emerald-600 transition group-hover:gap-2 dark:text-emerald-400">
-            Voir la boutique
-            <ChevronRight size={16} />
-          </div>
+        <div className="mt-auto flex items-center gap-1 pt-2 text-xs font-bold text-emerald-600 transition-all group-hover:gap-2">
+          Voir la boutique
+          <ChevronRight size={15} />
         </div>
       </div>
-    );
-  };
-
-  // =========================================================
-  // SQUELETTE DE CHARGEMENT
-  // =========================================================
+    </article>
+  );
 
   const renderSkeleton = () => (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+      aria-label="Chargement des favoris"
+    >
       {[0, 1, 2].map((i) => (
         <div
           key={i}
-          className="flex animate-pulse gap-4 rounded-3xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+          className="flex animate-pulse gap-4 rounded-[24px] border border-slate-100 bg-white p-3"
         >
-          <div className="h-28 w-28 rounded-2xl bg-slate-200 dark:bg-slate-800 sm:h-32 sm:w-32" />
+          <div className="h-28 w-28 shrink-0 rounded-[19px] bg-slate-100 sm:h-32 sm:w-32" />
           <div className="flex-1 space-y-3 py-2">
-            <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-4 w-1/3 rounded bg-slate-200 dark:bg-slate-800" />
-            <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
+            <div className="h-4 w-3/4 rounded-full bg-slate-100" />
+            <div className="h-4 w-1/3 rounded-full bg-slate-100" />
+            <div className="h-3 w-1/2 rounded-full bg-slate-100" />
           </div>
         </div>
       ))}
     </div>
   );
 
-  // =========================================================
-  // Ã‰TAT VIDE
-  // =========================================================
-
   const renderEmpty = () => {
-    let title = "Aucun favori";
+    let title = "Votre espace favoris est vide";
     let description =
-      "Ajoutez des produits ou des boutiques Ã  vos favoris pour les retrouver facilement.";
+      "Enregistrez les produits et les boutiques qui vous intéressent pour les retrouver facilement.";
 
     if (activeTab === "product") {
       title = "Aucun produit favori";
       description =
-        "Lorsque vous aimez un produit, ajoutez-le Ã  vos favoris pour le retrouver ici.";
+        "Ajoutez vos produits préférés à vos favoris pour les retrouver ici.";
     }
 
     if (activeTab === "store") {
       title = "Aucune boutique favorite";
       description =
-        "Ajoutez vos boutiques prÃ©fÃ©rÃ©es Ã  vos favoris pour les retrouver rapidement.";
+        "Enregistrez vos boutiques préférées pour les retrouver rapidement.";
     }
 
     return (
-      <div className="flex min-h-[340px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900">
-        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-3xl bg-red-50 dark:bg-red-500/10">
-          <Heart size={34} strokeWidth={1.8} className="text-red-500" />
+      <div className="flex min-h-[340px] flex-col items-center justify-center rounded-[28px] border border-slate-100 bg-white px-6 py-12 text-center shadow-sm sm:min-h-[390px]">
+        <div className="relative mb-5 flex h-24 w-24 items-center justify-center rounded-[30px] bg-gradient-to-br from-red-50 to-rose-100">
+          <Heart
+            size={39}
+            strokeWidth={1.6}
+            className="text-red-400"
+          />
+          <span className="absolute -right-1 -top-1 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md">
+            <Sparkles size={15} className="text-amber-500" />
+          </span>
         </div>
 
-        <h2 className="mb-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">
+        <h2 className="mb-2 text-lg font-black tracking-tight text-slate-900 sm:text-xl">
           {title}
         </h2>
 
-        <p className="max-w-sm text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+        <p className="max-w-sm text-sm leading-relaxed text-slate-500">
           {description}
         </p>
 
         <button
           type="button"
           onClick={() => router.push("/search")}
-          className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-95"
+          className="mt-7 inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-lg shadow-emerald-600/15 transition-colors hover:bg-emerald-700 active:scale-[0.98]"
         >
-          <ShoppingBag size={17} strokeWidth={2.1} />
-          DÃ©couvrir les produits
+          <ShoppingBag size={17} />
+          Découvrir les produits
+          <ChevronRight size={16} />
         </button>
       </div>
     );
   };
-
-  // =========================================================
-  // ONGLETS
-  // =========================================================
 
   const tabs: {
     key: Tab;
     label: string;
     icon: React.ReactNode;
     count: number;
-    active: string;
   }[] = [
     {
       key: "all",
       label: "Tout",
       icon: <Heart size={16} />,
       count: favorites.length,
-      active: "bg-emerald-600 border-emerald-600",
     },
     {
       key: "product",
       label: "Produits",
       icon: <ShoppingBag size={16} />,
       count: productFavorites.length,
-      active: "bg-blue-600 border-blue-600",
     },
     {
       key: "store",
       label: "Boutiques",
       icon: <Store size={16} />,
       count: storeFavorites.length,
-      active: "bg-emerald-600 border-emerald-600",
     },
   ];
 
-  // =========================================================
-  // RENDU
-  // =========================================================
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[#F7F9FC] text-slate-900">
       {/* HEADER */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3.5 sm:gap-5 sm:px-6 lg:px-8">
           <button
             type="button"
             aria-label="Retour"
             onClick={() => router.back()}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 active:scale-95 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-50 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <ArrowLeft size={20} strokeWidth={2.1} />
           </button>
@@ -480,33 +460,41 @@ export default function FavoritesPage() {
           <div className="min-w-0 flex-1">
             <div className="mb-0.5 flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600">
                 Marchiva
               </span>
             </div>
-            <h1 className="truncate text-xl font-black tracking-tight sm:text-2xl">
+            <h1 className="truncate text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
               Mes favoris
             </h1>
           </div>
 
-          <div className="flex h-10 items-center gap-2 rounded-2xl bg-red-50 px-3.5 dark:bg-red-500/10">
+          <div className="flex h-10 shrink-0 items-center gap-2 rounded-2xl bg-red-50 px-3.5">
             <Heart size={17} className="fill-red-500 text-red-500" />
-            <span className="text-sm font-black text-red-500">
+            <span className="text-sm font-black tabular-nums text-red-500">
               {favorites.length}
             </span>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
-        {/* INTRO */}
-        <section className="mb-6">
-          <h2 className="mb-1.5 text-2xl font-black tracking-tight sm:text-3xl">
-            Retrouvez vos dÃ©couvertes
+      <main className="mx-auto max-w-7xl px-4 pb-16 pt-7 sm:px-6 sm:pt-9 lg:px-8">
+        {/* INTRODUCTION */}
+        <section className="mb-7">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5">
+            <Heart size={13} className="fill-emerald-600 text-emerald-600" />
+            <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-emerald-700">
+              Votre sélection personnelle
+            </span>
+          </div>
+
+          <h2 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl lg:text-[34px]">
+            Retrouvez vos découvertes
           </h2>
-          <p className="max-w-xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-            Vos produits et boutiques favoris sont enregistrÃ©s directement sur
-            cet appareil.
+
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-500 sm:text-base">
+            Tous les produits et les boutiques que vous avez enregistrés,
+            réunis dans un seul espace.
           </p>
         </section>
 
@@ -514,38 +502,45 @@ export default function FavoritesPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="mb-5 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+            className="mb-5 flex items-center gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
           >
-            <AlertCircle size={18} />
-            {errorMessage}
+            <AlertCircle size={18} className="shrink-0" />
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="ml-auto text-xs font-bold text-red-600"
+            >
+              Fermer
+            </button>
           </div>
         )}
 
         {/* STATISTIQUES */}
-        <section className="mb-6 grid grid-cols-2 gap-3 sm:gap-4">
-          <div className="flex items-center gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-500/10">
-              <ShoppingBag size={20} strokeWidth={2} className="text-blue-600" />
+        <section className="mb-7 grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 rounded-[24px] border border-slate-100 bg-white p-4 shadow-[0_4px_18px_rgba(15,23,42,0.035)] sm:p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 sm:h-14 sm:w-14">
+              <ShoppingBag size={22} strokeWidth={1.9} />
             </div>
-            <div>
-              <p className="text-2xl font-black leading-none">
+            <div className="min-w-0">
+              <p className="text-2xl font-black leading-none tracking-tight text-slate-900 sm:text-3xl">
                 {productFavorites.length}
               </p>
-              <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-xs font-semibold text-slate-500 sm:text-sm">
                 Produits
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-500/10">
-              <Store size={20} strokeWidth={2} className="text-emerald-600" />
+          <div className="flex min-w-0 items-center gap-3 rounded-[24px] border border-slate-100 bg-white p-4 shadow-[0_4px_18px_rgba(15,23,42,0.035)] sm:p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 sm:h-14 sm:w-14">
+              <Store size={22} strokeWidth={1.9} />
             </div>
-            <div>
-              <p className="text-2xl font-black leading-none">
+            <div className="min-w-0">
+              <p className="text-2xl font-black leading-none tracking-tight text-slate-900 sm:text-3xl">
                 {storeFavorites.length}
               </p>
-              <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-xs font-semibold text-slate-500 sm:text-sm">
                 Boutiques
               </p>
             </div>
@@ -553,40 +548,51 @@ export default function FavoritesPage() {
         </section>
 
         {/* FILTRES */}
-        <nav
-          aria-label="Filtres"
-          className="mb-6 flex gap-2 overflow-x-auto pb-1 sm:gap-3"
-        >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.key;
+        <section className="mb-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold text-slate-800">
+              Votre collection
+            </h2>
+            <span className="text-xs font-medium text-slate-400">
+              {displayedFavorites.length} élément(s)
+            </span>
+          </div>
 
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                aria-pressed={isActive}
-                className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border px-4 text-sm font-bold transition active:scale-95 sm:flex-none sm:px-6 ${
-                  isActive
-                    ? `${tab.active} text-white shadow-md`
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-                <span
-                  className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-black ${
+          <nav
+            aria-label="Filtres des favoris"
+            className="flex w-full gap-2 overflow-x-auto pb-1"
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.key;
+
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  aria-pressed={isActive}
+                  className={`flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors sm:px-5 ${
                     isActive
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                      ? "border-emerald-600 bg-emerald-600 text-white shadow-md shadow-emerald-600/15"
+                      : "border-slate-100 bg-white text-slate-600 hover:border-slate-200 hover:bg-slate-50"
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+                  {tab.icon}
+                  {tab.label}
+                  <span
+                    className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-black ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </section>
 
         {/* CONTENU */}
         {loading ? (
@@ -594,7 +600,7 @@ export default function FavoritesPage() {
         ) : displayedFavorites.length === 0 ? (
           renderEmpty()
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
             {displayedFavorites.map((item) =>
               item.type === "store"
                 ? renderStoreCard(item)
@@ -603,17 +609,20 @@ export default function FavoritesPage() {
           </div>
         )}
 
-        {/* CONSEIL */}
+        {/* CONFIDENTIALITÉ */}
         {favorites.length > 0 && (
-          <div className="mt-8 flex items-center gap-4 rounded-3xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white dark:bg-emerald-500/10">
-              <Heart size={20} className="text-emerald-600" />
+          <div className="mt-8 flex items-start gap-3 rounded-[24px] border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 sm:items-center sm:p-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm">
+              <Heart size={20} />
             </div>
-            <div>
-              <p className="text-sm font-extrabold">Vos favoris sont privÃ©s</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Ils sont conservÃ©s sur votre appareil et ne sont pas visibles
-                par les autres utilisateurs.
+
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-slate-900">
+                Vos favoris restent privés
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+                Votre sélection est conservée sur cet appareil et n'est pas
+                visible par les autres utilisateurs.
               </p>
             </div>
           </div>
@@ -623,44 +632,54 @@ export default function FavoritesPage() {
       {/* MODALE DE CONFIRMATION */}
       {toRemove && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-3 sm:items-center sm:p-5"
           onClick={() => setToRemove(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="remove-favorite-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900"
+            className="w-full max-w-md rounded-t-[28px] bg-white p-6 shadow-2xl sm:rounded-[28px] sm:p-7"
           >
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-500/10">
-              <Trash2 size={22} className="text-red-500" />
+            <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+              <Trash2 size={24} strokeWidth={1.8} />
             </div>
 
-            <h3 className="text-lg font-black">Retirer des favoris</h3>
+            <h3
+              id="remove-favorite-title"
+              className="text-xl font-black tracking-tight text-slate-900"
+            >
+              Retirer des favoris ?
+            </h3>
 
-            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-              Voulez-vous retirer{" "}
-              {toRemove.type === "store" ? "cette boutique" : "ce produit"} de
-              vos favoris ?
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              Voulez-vous vraiment retirer{" "}
+              <strong className="font-bold text-slate-800">
+                {toRemove.nom ||
+                  (toRemove.type === "store" ? "cette boutique" : "ce produit")}
+              </strong>{" "}
+              de votre sélection ?
             </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
+            <div className="mt-7 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setToRemove(null)}
-                className="rounded-2xl border border-slate-200 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="min-h-12 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50"
               >
                 Annuler
               </button>
+
               <button
                 type="button"
                 onClick={() => {
                   removeFavorite(toRemove);
                   setToRemove(null);
                 }}
-                className="rounded-2xl bg-red-500 py-3 text-sm font-bold text-white transition hover:bg-red-600 active:scale-95"
+                className="min-h-12 rounded-2xl bg-red-500 text-sm font-bold text-white transition-colors hover:bg-red-600 active:scale-[0.98]"
               >
-                Retirer
+                Oui, retirer
               </button>
             </div>
           </div>

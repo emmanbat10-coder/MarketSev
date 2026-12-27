@@ -5,116 +5,115 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
+import {
+  MapPin,
+  Navigation,
+  Search,
+  Store,
+  Smartphone,
+  Shirt,
+  Home,
+  ShoppingBasket,
+  Car,
+  Laptop,
+  Sparkles,
+  Wrench,
+  Loader2,
+  ArrowRight,
+  LocateFixed,
+  Radar,
+  RefreshCw,
+  MapPinned,
+  X,
+} from "lucide-react";
+
 type Category = {
   name: string;
-  icon: string;
-  angle: number;
-  searchTerms: string[];
+  icon: React.ElementType;
+  color: string;
+  terms: string[];
 };
 
 type NearbyStore = {
-  id: number;
-  nom_boutique: string | null;
+  id: string;
+  nom_boutique: string;
   image: string | null;
   ville: string | null;
   commune: string | null;
   quartier: string | null;
-  avenue?: string | null;
-  latitude: number;
-  longitude: number;
-  distance: number;
-  description?: string | null;
+  avenue: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  description: string | null;
+  distance: number | null;
+};
+
+type Product = {
+  id: string;
+  nom: string | null;
+  nom_produit: string | null;
+  description: string | null;
+  categorie: string | null;
+  category: string | null;
+  store_id: string;
 };
 
 const categories: Category[] = [
   {
     name: "Téléphones",
-    icon: "📱",
-    angle: -90,
-    searchTerms: [
-      "telephone", "smartphone", "samsung", "iphone",
-      "infinix", "tecno", "itel", "mobile", "android",
-    ],
+    icon: Smartphone,
+    color: "blue",
+    terms: ["telephone", "smartphone", "iphone", "samsung", "portable", "mobile"],
   },
   {
     name: "Mode",
-    icon: "👕",
-    angle: -50,
-    searchTerms: [
-      "mode", "robe", "pantalon", "chemise", "tshirt",
-      "t-shirt", "chaussure", "vetement", "habit", "sac",
-    ],
+    icon: Shirt,
+    color: "pink",
+    terms: ["mode", "vetement", "habit", "chaussure", "sac", "accessoire"],
   },
   {
     name: "Maison",
-    icon: "🏠",
-    angle: -10,
-    searchTerms: [
-      "maison", "meuble", "chaise", "table", "lit",
-      "matelas", "canape", "cuisine", "decoration",
-    ],
+    icon: Home,
+    color: "orange",
+    terms: ["maison", "meuble", "decoration", "cuisine", "literie", "mobilier"],
   },
   {
     name: "Alimentation",
-    icon: "🍎",
-    angle: 30,
-    searchTerms: [
-      "alimentation", "nourriture", "aliment", "pain",
-      "gateau", "boisson", "restaurant", "patisserie",
-      "farine", "riz", "huile", "viande", "poisson",
-    ],
+    icon: ShoppingBasket,
+    color: "green",
+    terms: ["alimentation", "aliment", "nourriture", "boisson", "fruit", "legume", "restaurant", "epicerie"],
   },
   {
     name: "Automobile",
-    icon: "🚗",
-    angle: 70,
-    searchTerms: [
-      "automobile", "voiture", "moto", "pneu", "auto",
-      "moteur", "piece", "garage", "vehicule", "carburant",
-    ],
+    icon: Car,
+    color: "red",
+    terms: ["automobile", "voiture", "auto", "moto", "vehicule", "piece", "pneu"],
   },
   {
     name: "Électronique",
-    icon: "💻",
-    angle: 110,
-    searchTerms: [
-      "electronique", "ordinateur", "laptop", "tv",
-      "television", "ecouteur", "chargeur", "clavier",
-      "imprimante", "accessoire", "radio", "electricite",
-    ],
+    icon: Laptop,
+    color: "indigo",
+    terms: ["electronique", "ordinateur", "laptop", "informatique", "tablette", "television", "electromenager"],
   },
   {
     name: "Beauté",
-    icon: "✨",
-    angle: 150,
-    searchTerms: [
-      "beaute", "cosmetique", "parfum", "maquillage",
-      "cheveux", "coiffure", "salon", "savon", "creme",
-    ],
+    icon: Sparkles,
+    color: "purple",
+    terms: ["beaute", "cosmetique", "parfum", "maquillage", "soin", "coiffure"],
   },
   {
     name: "Services",
-    icon: "🔧",
-    angle: 190,
-    searchTerms: [
-      "service", "services", "reparation", "couture",
-      "coiffure", "impression", "formation", "transport",
-      "photographie", "internet", "livraison", "plomberie",
-    ],
-  },
-  {
-    name: "Autres",
-    icon: "📦",
-    angle: 230,
-    searchTerms: [],
+    icon: Wrench,
+    color: "amber",
+    terms: ["service", "reparation", "formation", "transport", "livraison", "entretien"],
   },
 ];
 
 function normalizeText(value: unknown): string {
   return String(value ?? "")
-    .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
     .trim();
 }
 
@@ -124,1157 +123,761 @@ function calculateDistance(
   lat2: number,
   lon2: number
 ): number {
-  const earthRadius = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const radius = 6371;
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+  const dLat = radians(lat2 - lat1);
+  const dLon = radians(lon2 - lon1);
 
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
+    Math.cos(radians(lat1)) *
+      Math.cos(radians(lat2)) *
       Math.sin(dLon / 2) ** 2;
 
-  return earthRadius * 2 * Math.atan2(
-    Math.sqrt(a),
-    Math.sqrt(1 - a)
-  );
+  return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distance: number): string {
-  return distance < 1
-    ? `${Math.round(distance * 1000)} m`
-    : `${distance.toFixed(1)} km`;
+function getCoordinates(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
-function getCategoryClass(name: string): string {
-  const classes: Record<string, string> = {
-    Téléphones: "cat-phone",
-    Mode: "cat-mode",
-    Maison: "cat-home",
-    Alimentation: "cat-food",
-    Automobile: "cat-auto",
-    "Électronique": "cat-electronic",
-    Beauté: "cat-beauty",
-    Services: "cat-services",
-    Autres: "cat-other",
-  };
+function formatDistance(distance: number | null): string {
+  if (distance === null) return "Distance inconnue";
+  if (distance < 1) return `${Math.round(distance * 1000)} m`;
+  return `${distance.toFixed(1).replace(".", ",")} km`;
+}
 
-  return classes[name] || "";
+function getActiveStoreIds(data: unknown): string[] {
+  if (!Array.isArray(data)) return [];
+
+  return data
+    .map((item: unknown) => {
+      if (typeof item === "string") return item;
+
+      if (item && typeof item === "object") {
+        const record = item as Record<string, unknown>;
+        return String(
+          record.store_id ?? record.id ?? record.active_store_id ?? ""
+        );
+      }
+
+      return "";
+    })
+    .filter(Boolean);
 }
 
 export default function AutourDeMoiPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(false);
-  const [loadingCategory, setLoadingCategory] =
-    useState<string | null>(null);
-  const [locationFound, setLocationFound] = useState(false);
-  const [selectedCategory, setSelectedCategory] =
-    useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
-  const [nearbyStores, setNearbyStores] =
-    useState<NearbyStore[]>([]);
-  const [message, setMessage] = useState(
-    "Explorez les boutiques qui vous entourent."
-  );
+  const [nearbyStores, setNearbyStores] = useState<NearbyStore[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [locationFound, setLocationFound] = useState(false);
+  const [userCoordinates, setUserCoordinates] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [message, setMessage] = useState(
+    "Appuyez sur MOI pour découvrir les boutiques autour de vous."
+  );
 
-  async function getActiveStoreIds(): Promise<number[]> {
-    const { data, error } = await supabase.rpc(
-      "get_active_store_ids"
-    );
-
-    if (error) throw error;
-
-    const ids = (data || [])
-      .map((item: any) => {
-        if (
-          typeof item === "number" ||
-          typeof item === "string"
-        ) {
-          return Number(item);
-        }
-
-        return Number(item?.id ?? item?.store_id);
-      })
-      .filter((id: number) => Number.isFinite(id));
-
-    return Array.from(new Set(ids));
-  }
-
-  async function getStores(): Promise<any[]> {
-    const activeIds = await getActiveStoreIds();
-
-    if (activeIds.length === 0) return [];
-
-    const { data, error } = await supabase
-      .from("stores")
-      .select(`
-        id,
-        nom_boutique,
-        image,
-        ville,
-        commune,
-        quartier,
-        avenue,
-        latitude,
-        longitude,
-        description
-      `)
-      .in("id", activeIds);
-
-    if (error) throw error;
-
-    return data || [];
-  }
-
-  async function getActiveProducts(): Promise<any[]> {
-    const activeIds = await getActiveStoreIds();
-
-    if (activeIds.length === 0) return [];
-
-    const { data, error } = await supabase
-      .from("products")
-      .select(`
-        id,
-        nom,
-        nom_produit,
-        description,
-        categorie,
-        category,
-        store_id,
-        disponible,
-        status
-      `)
-      .in("store_id", activeIds)
-      .eq("disponible", true)
-      .eq("status", "active");
-
-    if (error) throw error;
-
-    return data || [];
-  }
-
-  function getStoreText(store: any): string {
-    return normalizeText([
-      store.nom_boutique,
-      store.description,
-      store.ville,
-      store.commune,
-      store.quartier,
-      store.avenue,
-    ].join(" "));
-  }
-
-  function getProductText(product: any): string {
-    return normalizeText([
-      product.nom,
-      product.nom_produit,
-      product.description,
-      product.categorie,
-      product.category,
-    ].join(" "));
-  }
-
-  function formatStores(stores: any[]): NearbyStore[] {
-    return stores.map((store: any) => {
-      const latitude = Number(store.latitude);
-      const longitude = Number(store.longitude);
-
-      const hasCoordinates =
-        store.latitude !== null &&
-        store.latitude !== undefined &&
-        store.longitude !== null &&
-        store.longitude !== undefined &&
-        Number.isFinite(latitude) &&
-        Number.isFinite(longitude);
-
-      return {
-        ...store,
-        latitude: hasCoordinates ? latitude : 0,
-        longitude: hasCoordinates ? longitude : 0,
-        distance: Number.POSITIVE_INFINITY,
-      };
-    });
-  }
-
-  async function handleCategory(category: Category) {
-    if (loadingCategory || loading) return;
-
-    setLoadingCategory(category.name);
-    setSelectedCategory(category.name);
+  const fetchStores = async (
+    latitude: number | null,
+    longitude: number | null,
+    categoryName: string | null,
+    searchValue: string
+  ) => {
+    setLoading(true);
     setShowResults(true);
-    setNearbyStores([]);
-    setMessage(`Recherche de ${category.name}...`);
+    setMessage("Recherche des boutiques Marchiva en cours...");
 
     try {
-      const [stores, products] = await Promise.all([
-        getStores(),
-        getActiveProducts(),
-      ]);
+      const { data: activeData, error: activeError } =
+        await supabase.rpc("get_active_store_ids");
 
-      if (stores.length === 0) {
-        setMessage(
-          "Aucune boutique active disponible pour le moment."
-        );
+      if (activeError) throw activeError;
+
+      const activeIds = getActiveStoreIds(activeData);
+
+      if (activeIds.length === 0) {
+        setNearbyStores([]);
+        setMessage("Aucune boutique active disponible pour le moment.");
         return;
       }
 
-      const matchingIds = new Set<number>();
+      const { data: storesData, error: storesError } = await supabase
+        .from("stores")
+        .select(`
+          id,
+          nom_boutique,
+          image,
+          ville,
+          commune,
+          quartier,
+          avenue,
+          latitude,
+          longitude,
+          description
+        `)
+        .in("id", activeIds);
 
-      if (category.name === "Autres") {
-        // Explorer toutes les boutiques actives.
-        stores.forEach((store: any) => {
-          matchingIds.add(Number(store.id));
-        });
-      } else {
-        const terms = category.searchTerms.map(normalizeText);
+      if (storesError) throw storesError;
 
-        // Correspondances dans les informations des boutiques.
-        stores.forEach((store: any) => {
-          const text = getStoreText(store);
+      const stores = storesData ?? [];
 
-          if (
-            terms.some(
-              (term) => term && text.includes(term)
+      if (stores.length === 0) {
+        setNearbyStores([]);
+        setMessage("Aucune boutique disponible pour le moment.");
+        return;
+      }
+
+      const { data: productsData, error: productsError } = await supabase
+        .from("products")
+        .select(`
+          id,
+          nom,
+          nom_produit,
+          description,
+          categorie,
+          category,
+          store_id
+        `)
+        .in("store_id", activeIds)
+        .eq("disponible", true)
+        .eq("status", "active");
+
+      if (productsError) {
+        console.error("Erreur produits :", productsError);
+      }
+
+      const products = (productsData ?? []) as Product[];
+
+      let filteredStores = stores;
+
+      if (categoryName) {
+        const category = categories.find(
+          (item) => item.name === categoryName
+        );
+
+        if (category) {
+          const matchingIds = new Set<string>();
+
+          products.forEach((product) => {
+            const categoryText = normalizeText(
+              `${product.categorie ?? ""} ${product.category ?? ""}`
+            );
+
+            const productText = normalizeText(
+              `${product.nom ?? ""} ${product.nom_produit ?? ""} ${product.description ?? ""}`
+            );
+
+            const matches = category.terms.some((term) => {
+              const normalizedTerm = normalizeText(term);
+              return (
+                categoryText.includes(normalizedTerm) ||
+                productText.includes(normalizedTerm)
+              );
+            });
+
+            if (matches) matchingIds.add(String(product.store_id));
+          });
+
+          filteredStores = filteredStores.filter((store) =>
+            matchingIds.has(String(store.id))
+          );
+        }
+      }
+
+      const normalizedSearch = normalizeText(searchValue);
+
+      if (normalizedSearch) {
+        filteredStores = filteredStores.filter((store) => {
+          const storeText = normalizeText(
+            [
+              store.nom_boutique,
+              store.ville,
+              store.commune,
+              store.quartier,
+              store.avenue,
+              store.description,
+            ].join(" ")
+          );
+
+          const productText = products
+            .filter((product) => String(product.store_id) === String(store.id))
+            .map((product) =>
+              normalizeText(
+                `${product.nom ?? ""} ${product.nom_produit ?? ""} ${product.description ?? ""}`
+              )
             )
-          ) {
-            matchingIds.add(Number(store.id));
-          }
-        });
+            .join(" ");
 
-        // Correspondances dans les produits actifs.
-        products.forEach((product: any) => {
-          const text = getProductText(product);
-
-          if (
-            terms.some(
-              (term) => term && text.includes(term)
-            )
-          ) {
-            const storeId = Number(product.store_id);
-
-            if (Number.isFinite(storeId)) {
-              matchingIds.add(storeId);
-            }
-          }
+          return (
+            storeText.includes(normalizedSearch) ||
+            productText.includes(normalizedSearch)
+          );
         });
       }
 
-      const matches = stores.filter((store: any) =>
-        matchingIds.has(Number(store.id))
-      );
+      const preparedStores: NearbyStore[] = filteredStores.map((store) => {
+        const storeLatitude = getCoordinates(store.latitude);
+        const storeLongitude = getCoordinates(store.longitude);
 
-      const formatted = formatStores(matches);
-      setNearbyStores(formatted);
-
-      setMessage(
-        formatted.length
-          ? `${formatted.length} boutique${
-              formatted.length > 1 ? "s" : ""
-            } trouvée${
-              formatted.length > 1 ? "s" : ""
-            } pour ${category.name}.`
-          : `Aucune boutique trouvée pour ${category.name}. Essayez une autre catégorie.`
-      );
-    } catch (error: any) {
-      console.error("Erreur catégorie:", error);
-      setMessage(
-        error?.message ||
-          `Impossible de rechercher ${category.name}.`
-      );
-    } finally {
-      setLoadingCategory(null);
-    }
-  }
-
-  async function handleSearch() {
-    const query = searchText.trim();
-
-    if (!query) {
-      setMessage("Écrivez ce que vous recherchez.");
-      return;
-    }
-
-    if (loading || loadingCategory) return;
-
-    setLoading(true);
-    setSelectedCategory(null);
-    setShowResults(true);
-    setNearbyStores([]);
-    setMessage(`Recherche : ${query}...`);
-
-    try {
-      const [stores, products] = await Promise.all([
-        getStores(),
-        getActiveProducts(),
-      ]);
-
-      const normalizedQuery = normalizeText(query);
-      const words = normalizedQuery
-        .split(/\s+/)
-        .filter((word) => word.length >= 2);
-
-      const matchingIds = new Set<number>();
-
-      stores.forEach((store: any) => {
-        const text = getStoreText(store);
+        let distance: number | null = null;
 
         if (
-          text.includes(normalizedQuery) ||
-          words.some((word) => text.includes(word))
+          latitude !== null &&
+          longitude !== null &&
+          storeLatitude !== null &&
+          storeLongitude !== null
         ) {
-          matchingIds.add(Number(store.id));
+          distance = calculateDistance(
+            latitude,
+            longitude,
+            storeLatitude,
+            storeLongitude
+          );
         }
+
+        return {
+          ...store,
+          id: String(store.id),
+          latitude: storeLatitude,
+          longitude: storeLongitude,
+          distance,
+        } as NearbyStore;
       });
 
-      products.forEach((product: any) => {
-        const text = getProductText(product);
-
-        if (
-          text.includes(normalizedQuery) ||
-          words.some((word) => text.includes(word))
-        ) {
-          const storeId = Number(product.store_id);
-
-          if (Number.isFinite(storeId)) {
-            matchingIds.add(storeId);
-          }
+      preparedStores.sort((a, b) => {
+        if (a.distance === null && b.distance === null) {
+          return a.nom_boutique.localeCompare(b.nom_boutique);
         }
+        if (a.distance === null) return 1;
+        if (b.distance === null) return -1;
+        return a.distance - b.distance;
       });
 
-      const matches = stores.filter((store: any) =>
-        matchingIds.has(Number(store.id))
-      );
+      const results = preparedStores.slice(0, 15);
+      setNearbyStores(results);
 
-      const formatted = formatStores(matches);
-      setNearbyStores(formatted);
-
-      setMessage(
-        formatted.length
-          ? `${formatted.length} résultat${
-              formatted.length > 1 ? "s" : ""
-            } trouvé${
-              formatted.length > 1 ? "s" : ""
-            } pour « ${query} ».`
-          : `Aucun résultat pour « ${query} ».`
-      );
-    } catch (error: any) {
-      console.error("Erreur recherche:", error);
-      setMessage(
-        error?.message || "Impossible d'effectuer la recherche."
-      );
+      if (results.length === 0) {
+        setMessage(
+          normalizedSearch
+            ? "Aucun résultat ne correspond à votre recherche."
+            : categoryName
+              ? `Aucune boutique trouvée dans la catégorie ${categoryName}.`
+              : "Aucune boutique trouvée à proximité."
+        );
+      } else if (latitude !== null && longitude !== null) {
+        setMessage(
+          `${results.length} boutique(s) trouvée(s), classées par proximité.`
+        );
+      } else {
+        setMessage(`${results.length} boutique(s) active(s) trouvée(s).`);
+      }
+    } catch (error) {
+      console.error("Erreur radar Marchiva :", error);
+      setNearbyStores([]);
+      setMessage("Une erreur est survenue pendant la recherche. Réessayez.");
     } finally {
       setLoading(false);
     }
-  }
+  };
 
-  async function handleMyLocation() {
-    if (loading || loadingCategory) return;
-
+  const detectLocation = (
+    categoryName: string | null = selectedCategory,
+    searchValue: string = searchText
+  ) => {
     if (!navigator.geolocation) {
-      setMessage(
-        "La géolocalisation n'est pas disponible sur ce navigateur."
-      );
+      setLocationFound(false);
+      setUserCoordinates(null);
+      setMessage("La géolocalisation n'est pas disponible sur cet appareil.");
+      void fetchStores(null, null, categoryName, searchValue);
       return;
     }
 
     setLoading(true);
-    setSelectedCategory(null);
     setShowResults(true);
-    setNearbyStores([]);
-    setMessage("Recherche de votre position...");
+    setMessage("Détection de votre position...");
 
     navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          const userLatitude = position.coords.latitude;
-          const userLongitude = position.coords.longitude;
-          const stores = await getStores();
+      (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
 
-          const results: NearbyStore[] = stores
-            .filter((store: any) =>
-              store.latitude !== null &&
-              store.latitude !== undefined &&
-              store.longitude !== null &&
-              store.longitude !== undefined &&
-              Number.isFinite(Number(store.latitude)) &&
-              Number.isFinite(Number(store.longitude))
-            )
-            .map((store: any) => {
-              const latitude = Number(store.latitude);
-              const longitude = Number(store.longitude);
+        setLocationFound(true);
+        setUserCoordinates({ latitude, longitude });
 
-              return {
-                ...store,
-                latitude,
-                longitude,
-                distance: calculateDistance(
-                  userLatitude,
-                  userLongitude,
-                  latitude,
-                  longitude
-                ),
-              };
-            })
-            .sort((a, b) => a.distance - b.distance)
-            .slice(0, 15);
-
-          setNearbyStores(results);
-          setLocationFound(true);
-
-          setMessage(
-            results.length
-              ? `${results.length} boutique${
-                  results.length > 1 ? "s" : ""
-                } géolocalisée${
-                  results.length > 1 ? "s" : ""
-                } à proximité.`
-              : "Aucune boutique active géolocalisée n'a été trouvée."
-          );
-        } catch (error: any) {
-          console.error("Erreur localisation:", error);
-          setMessage(
-            error?.message ||
-              "Impossible de récupérer les boutiques."
-          );
-        } finally {
-          setLoading(false);
-        }
+        void fetchStores(latitude, longitude, categoryName, searchValue);
       },
       (error) => {
-        console.error("Erreur GPS:", error);
+        console.error("Erreur géolocalisation :", error);
 
-        if (error.code === 1) {
-          setMessage(
-            "Autorisez la localisation dans votre navigateur pour utiliser MOI."
-          );
-        } else if (error.code === 2) {
-          setMessage("Votre position n'est pas disponible.");
-        } else {
-          setMessage(
-            "La recherche de votre position a pris trop de temps."
-          );
-        }
+        setLocationFound(false);
+        setUserCoordinates(null);
 
-        setLoading(false);
+        const errorMessage =
+          error.code === error.PERMISSION_DENIED
+            ? "Autorisez la localisation dans votre navigateur pour trouver les boutiques les plus proches."
+            : error.code === error.TIMEOUT
+              ? "La localisation prend trop de temps. Réessayez."
+              : "Impossible de déterminer votre position.";
+
+        setMessage(errorMessage);
+
+        void fetchStores(null, null, categoryName, searchValue);
       },
       {
         enableHighAccuracy: true,
         timeout: 15000,
-        maximumAge: 30000,
+        maximumAge: 60000,
       }
     );
-  }
+  };
 
-  async function handleRefresh() {
-    if (loading || loadingCategory) return;
+  const handleCategoryClick = (categoryName: string) => {
+    const nextCategory =
+      selectedCategory === categoryName ? null : categoryName;
 
-    setLoading(true);
-    setMessage("Actualisation des boutiques...");
+    setSelectedCategory(nextCategory);
 
-    try {
-      const stores = await getStores();
-      const formatted = formatStores(stores);
-
-      setNearbyStores(formatted);
-      setSelectedCategory(null);
-      setShowResults(true);
-
-      setMessage(
-        `${formatted.length} boutique${
-          formatted.length !== 1 ? "s" : ""
-        } active${
-          formatted.length !== 1 ? "s" : ""
-        } disponible${
-          formatted.length !== 1 ? "s" : ""
-        }.`
+    if (userCoordinates) {
+      void fetchStores(
+        userCoordinates.latitude,
+        userCoordinates.longitude,
+        nextCategory,
+        searchText
       );
-    } catch (error: any) {
-      console.error("Erreur actualisation:", error);
-      setMessage(
-        error?.message ||
-          "Impossible d'actualiser les données."
-      );
-    } finally {
-      setLoading(false);
+    } else {
+      detectLocation(nextCategory, searchText);
     }
-  }
+  };
 
-  function openStore(storeId: number) {
-    router.push(`/boutiques/${storeId}`);
-  }
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (userCoordinates) {
+      void fetchStores(
+        userCoordinates.latitude,
+        userCoordinates.longitude,
+        selectedCategory,
+        searchText
+      );
+    } else {
+      detectLocation(selectedCategory, searchText);
+    }
+  };
+
+  const clearFilters = () => {
+    setSelectedCategory(null);
+    setSearchText("");
+
+    if (userCoordinates) {
+      void fetchStores(
+        userCoordinates.latitude,
+        userCoordinates.longitude,
+        null,
+        ""
+      );
+    } else {
+      detectLocation(null, "");
+    }
+  };
+
+  const getStoreAddress = (store: NearbyStore) =>
+    [store.quartier, store.commune, store.ville]
+      .filter(Boolean)
+      .join(", ") || "Adresse non renseignée";
+
+  const activeCategory = categories.find(
+    (category) => category.name === selectedCategory
+  );
 
   return (
-    <main className="page">
-      <style jsx>{`
-        * {
-          box-sizing: border-box;
-        }
+    <main className="min-h-screen overflow-hidden bg-[#f7faf8] text-slate-800">
+      <div className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-8 lg:px-10">
 
-        .page {
-          min-height: 100vh;
-          padding: 34px 20px 80px;
-          overflow-x: hidden;
-          color: white;
-          background:
-            radial-gradient(circle at 50% 20%, rgba(34,197,94,.14), transparent 28%),
-            radial-gradient(circle at 10% 70%, rgba(37,99,235,.08), transparent 25%),
-            #030a06;
-          font-family: Inter, Arial, Helvetica, sans-serif;
-        }
-
-        .container {
-          width: min(1180px, 100%);
-          margin: 0 auto;
-        }
-
-        .header {
-          text-align: center;
-          margin-bottom: 24px;
-        }
-
-        .brand {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          font-size: 27px;
-          font-weight: 900;
-          letter-spacing: 2.5px;
-        }
-
-        .brand-dot {
-          width: 10px;
-          height: 10px;
-          border-radius: 50%;
-          background: #22c55e;
-          box-shadow: 0 0 10px #22c55e, 0 0 22px rgba(34,197,94,.8);
-        }
-
-        .subtitle {
-          margin-top: 8px;
-          color: #91a39a;
-          font-size: 14px;
-        }
-
-        .search {
-          width: min(620px, 100%);
-          height: 52px;
-          margin: 0 auto 10px;
-          padding: 5px;
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          background: rgba(13,25,18,.9);
-          border: 1px solid rgba(255,255,255,.08);
-          border-radius: 17px;
-        }
-
-        .search input {
-          flex: 1;
-          min-width: 0;
-          height: 100%;
-          border: 0;
-          outline: 0;
-          padding: 0 14px;
-          background: transparent;
-          color: white;
-          font-size: 14px;
-        }
-
-        .search input::placeholder {
-          color: #6e8177;
-        }
-
-        .search button {
-          width: 42px;
-          height: 42px;
-          border: 0;
-          border-radius: 13px;
-          background: #22c55e;
-          color: #031108;
-          cursor: pointer;
-          font-size: 18px;
-          font-weight: 900;
-        }
-
-        .search button:disabled,
-        .action:disabled,
-        .category:disabled {
-          opacity: .65;
-          cursor: wait;
-        }
-
-        .radar-wrapper {
-          position: relative;
-          width: min(820px, 96vw);
-          height: 760px;
-          margin: 0 auto;
-        }
-
-        .radar {
-          position: absolute;
-          width: 460px;
-          height: 460px;
-          left: 50%;
-          top: 50%;
-          transform: translate(-50%, -50%);
-          border-radius: 50%;
-          z-index: 2;
-        }
-
-        .radar-glow {
-          position: absolute;
-          inset: -40px;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(34,197,94,.15), rgba(34,197,94,.04) 42%, transparent 72%);
-          filter: blur(12px);
-          pointer-events: none;
-        }
-
-        .radar-face {
-          position: absolute;
-          inset: 0;
-          overflow: hidden;
-          border-radius: 50%;
-          border: 1px solid rgba(34,197,94,.5);
-          background: radial-gradient(circle at center, rgba(34,197,94,.15), rgba(34,197,94,.055) 42%, rgba(3,15,8,.98) 78%);
-          box-shadow: 0 0 60px rgba(34,197,94,.16), inset 0 0 65px rgba(34,197,94,.08);
-        }
-
-        .radar-grid {
-          position: absolute;
-          inset: 0;
-          background:
-            linear-gradient(90deg, transparent 49.7%, rgba(34,197,94,.15) 50%, transparent 50.3%),
-            linear-gradient(0deg, transparent 49.7%, rgba(34,197,94,.15) 50%, transparent 50.3%);
-          pointer-events: none;
-        }
-
-        .ring {
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          transform: translate(-50%, -50%);
-          border-radius: 50%;
-          border: 1px solid rgba(34,197,94,.22);
-        }
-
-        .ring-1 { width: 25%; height: 25%; }
-        .ring-2 { width: 50%; height: 50%; }
-        .ring-3 { width: 75%; height: 75%; }
-        .ring-4 { width: 100%; height: 100%; border-color: rgba(34,197,94,.44); }
-
-        .radar-sweep {
-          position: absolute;
-          inset: 0;
-          overflow: hidden;
-          border-radius: 50%;
-          pointer-events: none;
-        }
-
-        .radar-sweep::before {
-          content: "";
-          position: absolute;
-          width: 50%;
-          height: 50%;
-          left: 50%;
-          top: 0;
-          transform-origin: 0% 100%;
-          background: linear-gradient(90deg, rgba(34,197,94,.8), rgba(34,197,94,0));
-          clip-path: polygon(0 100%, 100% 0, 100% 100%);
-          animation: radarSweep 3.8s linear infinite;
-        }
-
-        @keyframes radarSweep {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-
-        .radar-dot {
-          position: absolute;
-          width: 5px;
-          height: 5px;
-          border-radius: 50%;
-          background: #22c55e;
-          box-shadow: 0 0 13px #22c55e;
-          animation: dotPulse 2s ease-in-out infinite;
-        }
-
-        .dot-a { left: 31%; top: 24%; }
-        .dot-b { left: 72%; top: 65%; animation-delay: .7s; }
-        .dot-c { left: 26%; top: 72%; animation-delay: 1.2s; }
-        .dot-d { left: 70%; top: 31%; animation-delay: 1.7s; }
-
-        @keyframes dotPulse {
-          0%, 100% { opacity: .35; transform: scale(.8); }
-          50% { opacity: 1; transform: scale(1.7); }
-        }
-
-        .center {
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          transform: translate(-50%, -50%);
-          width: 92px;
-          height: 92px;
-          border-radius: 50%;
-          z-index: 50;
-          border: 2px solid rgba(255,255,255,.92);
-          background: radial-gradient(circle at 35% 25%, #4ade80, #22c55e 50%, #16a34a 100%);
-          color: #031108;
-          cursor: pointer;
-          font-size: 13px;
-          font-weight: 900;
-          letter-spacing: 1px;
-          box-shadow: 0 0 0 7px rgba(34,197,94,.08), 0 0 0 14px rgba(34,197,94,.035), 0 0 35px rgba(34,197,94,.55);
-          transition: transform .2s ease, box-shadow .2s ease;
-        }
-
-        .center:hover {
-          transform: translate(-50%, -50%) scale(1.06);
-          box-shadow: 0 0 0 8px rgba(34,197,94,.1), 0 0 0 17px rgba(34,197,94,.04), 0 0 48px rgba(34,197,94,.7);
-        }
-
-        .center:disabled {
-          opacity: .75;
-          cursor: wait;
-        }
-
-        .center-small {
-          display: block;
-          margin-bottom: 3px;
-          font-size: 8px;
-          opacity: .62;
-        }
-
-        .category {
-          --radius: 335px;
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          width: 132px;
-          min-height: 68px;
-          padding: 9px 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 7px;
-          border-radius: 17px;
-          border: 1px solid rgba(255,255,255,.12);
-          background: rgba(10,22,15,.96);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          color: white;
-          cursor: pointer;
-          z-index: 20;
-          transform: translate(-50%, -50%) rotate(var(--angle)) translateY(calc(var(--radius) * -1)) rotate(calc(var(--angle) * -1));
-          box-shadow: 0 12px 30px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.035);
-          transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
-        }
-
-        .category:hover {
-          border-color: rgba(34,197,94,.8);
-          background: #12251a;
-          box-shadow: 0 0 25px rgba(34,197,94,.2), 0 15px 35px rgba(0,0,0,.3);
-        }
-
-        .category.active {
-          border-color: #22c55e;
-          background: rgba(34,197,94,.2);
-          box-shadow: 0 0 25px rgba(34,197,94,.25), inset 0 0 20px rgba(34,197,94,.05);
-        }
-
-        .category:focus-visible,
-        .action:focus-visible,
-        .center:focus-visible {
-          outline: 2px solid #4ade80;
-          outline-offset: 4px;
-        }
-
-        .category-icon { font-size: 22px; line-height: 1; }
-        .category-name { font-size: 12px; font-weight: 800; white-space: nowrap; }
-
-        .cat-phone { --angle: -90deg; }
-        .cat-mode { --angle: -50deg; }
-        .cat-home { --angle: -10deg; }
-        .cat-food { --angle: 30deg; }
-        .cat-auto { --angle: 70deg; }
-        .cat-electronic { --angle: 110deg; }
-        .cat-beauty { --angle: 150deg; }
-        .cat-services { --angle: 190deg; }
-        .cat-other { --angle: 230deg; }
-
-        .status {
-          width: min(680px, 100%);
-          min-height: 45px;
-          margin: -5px auto 20px;
-          padding: 12px 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          text-align: center;
-          color: #b5c7bc;
-          font-size: 13px;
-          border-radius: 14px;
-          background: rgba(10,22,15,.85);
-          border: 1px solid rgba(255,255,255,.08);
-        }
-
-        .actions {
-          width: min(700px, 100%);
-          margin: 0 auto 30px;
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 10px;
-        }
-
-        .action {
-          min-height: 48px;
-          border-radius: 14px;
-          border: 1px solid rgba(255,255,255,.1);
-          background: rgba(13,25,18,.95);
-          color: white;
-          cursor: pointer;
-          font-size: 13px;
-          font-weight: 750;
-          transition: border-color .2s ease, background .2s ease, transform .2s ease;
-        }
-
-        .action:hover {
-          border-color: rgba(34,197,94,.6);
-          background: #12251a;
-          transform: translateY(-2px);
-        }
-
-        .results {
-          width: min(900px, 100%);
-          margin: 0 auto;
-        }
-
-        .results-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          margin-bottom: 14px;
-        }
-
-        .results-title { font-size: 20px; font-weight: 900; }
-        .results-count { color: #4ade80; font-size: 12px; font-weight: 800; }
-
-        .store-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 13px;
-        }
-
-        .store-card {
-          width: 100%;
-          min-width: 0;
-          display: flex;
-          gap: 13px;
-          padding: 12px;
-          text-align: left;
-          color: white;
-          background: rgba(13,25,18,.95);
-          border: 1px solid rgba(255,255,255,.1);
-          border-radius: 18px;
-          cursor: pointer;
-          transition: transform .2s ease, border-color .2s ease;
-        }
-
-        .store-card:hover {
-          transform: translateY(-3px);
-          border-color: rgba(34,197,94,.55);
-        }
-
-        .store-image,
-        .store-placeholder {
-          width: 78px;
-          height: 78px;
-          flex-shrink: 0;
-          border-radius: 14px;
-          object-fit: cover;
-          background: #16251b;
-        }
-
-        .store-placeholder {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 27px;
-        }
-
-        .store-info { min-width: 0; padding-top: 2px; }
-
-        .store-name {
-          margin-bottom: 6px;
-          font-size: 15px;
-          font-weight: 900;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .store-location {
-          color: #a7b9ae;
-          font-size: 12px;
-          line-height: 1.45;
-        }
-
-        .store-distance {
-          margin-top: 6px;
-          color: #4ade80;
-          font-size: 12px;
-          font-weight: 800;
-        }
-
-        .empty {
-          padding: 35px 20px;
-          text-align: center;
-          color: #a4b6aa;
-          border-radius: 18px;
-          border: 1px dashed rgba(255,255,255,.15);
-          background: rgba(10,22,15,.7);
-        }
-
-        @media (max-width: 850px) {
-          .radar-wrapper { width: min(680px, 96vw); height: 650px; }
-          .radar { width: 380px; height: 380px; }
-          .category { --radius: 285px; width: 112px; min-height: 60px; }
-        }
-
-        @media (max-width: 650px) {
-          .page { padding: 25px 10px 60px; }
-          .radar-wrapper { width: 100%; height: 560px; }
-          .radar { width: 310px; height: 310px; }
-          .category { --radius: 220px; width: 94px; min-height: 52px; padding: 6px; border-radius: 14px; }
-          .category-icon { font-size: 18px; }
-          .category-name { font-size: 9px; }
-          .center { width: 80px; height: 80px; font-size: 11px; }
-          .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .store-grid { grid-template-columns: 1fr; }
-        }
-
-        @media (max-width: 430px) {
-          .radar-wrapper { height: 500px; }
-          .radar { width: 275px; height: 275px; }
-          .category { --radius: 190px; width: 78px; min-height: 45px; padding: 5px; gap: 4px; }
-          .category-icon { font-size: 16px; }
-          .category-name { font-size: 8px; }
-          .center { width: 70px; height: 70px; }
-          .store-image, .store-placeholder { width: 68px; height: 68px; }
-          .results-title { font-size: 17px; }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .radar-sweep::before,
-          .radar-dot {
-            animation: none;
-          }
-
-          .category,
-          .action,
-          .store-card,
-          .center {
-            transition: none;
-          }
-        }
-      `}</style>
-
-      <div className="container">
-        <header className="header">
-          <div className="brand">
-            <span className="brand-dot" />
-            MARCHIVA
+        {/* HEADER */}
+        <header className="mb-10 flex flex-col items-center text-center">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-green-100 bg-white px-4 py-2 shadow-sm">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-green-500" />
+            <span className="text-[11px] font-extrabold tracking-[0.2em] text-green-700">
+              MARCHIVA DISCOVERY
+            </span>
           </div>
-          <div className="subtitle">
-            Découvrez les boutiques autour de vous.
-          </div>
+
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-5xl">
+            Explorez votre{" "}
+            <span className="text-green-500">environnement.</span>
+          </h1>
+
+          <p className="mt-4 max-w-xl text-sm leading-7 text-slate-500 sm:text-base">
+            Découvrez les boutiques, les produits et les bonnes adresses
+            qui se trouvent autour de vous.
+          </p>
         </header>
 
-        <div className="search">
+        {/* SEARCH */}
+        <form
+          onSubmit={handleSearch}
+          className="mx-auto mb-12 flex max-w-2xl items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition focus-within:border-green-300 focus-within:ring-4 focus-within:ring-green-100"
+        >
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-green-600">
+            <Search size={20} />
+          </div>
+
           <input
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") handleSearch();
-            }}
-            placeholder="Que cherchez-vous autour de vous ?"
-            aria-label="Rechercher un produit ou une boutique"
+            placeholder="Rechercher une boutique ou un produit..."
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
           />
-          <button
-            onClick={handleSearch}
-            disabled={loading || !!loadingCategory}
-            aria-label="Rechercher"
-          >
-            🔎
-          </button>
-        </div>
 
-        <div className="radar-wrapper">
-          {categories.map((category) => (
+          {searchText && (
             <button
-              key={category.name}
               type="button"
-              className={`category ${getCategoryClass(category.name)} ${
-                selectedCategory === category.name ? "active" : ""
-              }`}
-              onClick={() => handleCategory(category)}
-              disabled={loading || !!loadingCategory}
-              aria-pressed={selectedCategory === category.name}
-              aria-label={`Rechercher la catégorie ${category.name}`}
-              title={`Rechercher ${category.name}`}
+              onClick={() => setSearchText("")}
+              className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+              aria-label="Effacer la recherche"
             >
-              <span className="category-icon">{category.icon}</span>
-              <span className="category-name">{category.name}</span>
+              <X size={17} />
             </button>
-          ))}
+          )}
 
-          <div className="radar">
-            <div className="radar-glow" />
-            <div className="radar-face">
-              <div className="radar-grid" />
-              <div className="ring ring-1" />
-              <div className="ring ring-2" />
-              <div className="ring ring-3" />
-              <div className="ring ring-4" />
-              <div className="radar-sweep" />
-              <span className="radar-dot dot-a" />
-              <span className="radar-dot dot-b" />
-              <span className="radar-dot dot-c" />
-              <span className="radar-dot dot-d" />
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-green-500 px-5 text-sm font-bold text-white transition hover:bg-green-600 disabled:opacity-60"
+          >
+            <span className="hidden sm:inline">Rechercher</span>
+            <ArrowRight size={18} />
+          </button>
+        </form>
 
+        {/* RADAR SECTION */}
+        <section className="relative mb-14 overflow-hidden rounded-[32px] border border-green-100 bg-white px-4 py-10 shadow-[0_20px_70px_rgba(22,163,74,0.07)] sm:px-10 sm:py-14">
+
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-green-100/60 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full bg-blue-100/50 blur-3xl" />
+
+          <div className="relative z-10 mb-8 text-center">
+            <div className="mb-3 inline-flex items-center gap-2 text-green-600">
+              <Radar size={20} />
+              <span className="text-xs font-extrabold tracking-[0.2em]">
+                RADAR INTERACTIF
+              </span>
+            </div>
+
+            <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">
+              Qu'y a-t-il près de vous ?
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Lancez le radar ou sélectionnez une catégorie.
+            </p>
+          </div>
+
+          {/* RADAR VISUAL */}
+          <div className="relative z-10 mx-auto flex w-full max-w-[420px] items-center justify-center py-4">
+            <div className="relative aspect-square w-full">
+
+              <div className="absolute inset-[3%] rounded-full border border-green-200/80" />
+              <div className="absolute inset-[15%] rounded-full border border-green-200/80" />
+              <div className="absolute inset-[27%] rounded-full border border-green-200/80" />
+              <div className="absolute inset-[39%] rounded-full border border-green-200/80" />
+
+              <div className="absolute left-1/2 top-1/2 h-px w-[94%] -translate-x-1/2 -translate-y-1/2 bg-green-200/70" />
+              <div className="absolute left-1/2 top-1/2 h-[94%] w-px -translate-x-1/2 -translate-y-1/2 bg-green-200/70" />
+
+              <div className="absolute left-1/2 top-1/2 h-[70%] w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-green-300/70" />
+
+              {/* Animated radar sweep */}
+              <div className="absolute inset-[3%] animate-[spin_5s_linear_infinite] rounded-full bg-[conic-gradient(from_0deg,transparent_0deg,rgba(34,197,94,0.02)_230deg,rgba(34,197,94,0.22)_360deg)]" />
+
+              {/* Radar signals */}
+              <span className="absolute left-[25%] top-[24%] h-3 w-3 rounded-full bg-green-500 shadow-[0_0_0_6px_rgba(34,197,94,0.12)]">
+                <span className="absolute inset-0 animate-ping rounded-full bg-green-400 opacity-70" />
+              </span>
+
+              <span className="absolute right-[24%] top-[35%] h-2.5 w-2.5 rounded-full bg-blue-500 shadow-[0_0_0_6px_rgba(59,130,246,0.12)]" />
+
+              <span className="absolute bottom-[23%] left-[31%] h-2.5 w-2.5 rounded-full bg-orange-500 shadow-[0_0_0_6px_rgba(249,115,22,0.12)]" />
+
+              <span className="absolute bottom-[28%] right-[25%] h-3 w-3 rounded-full bg-green-500 shadow-[0_0_0_6px_rgba(34,197,94,0.12)]">
+                <span className="absolute inset-0 animate-ping rounded-full bg-green-400 opacity-70" />
+              </span>
+
+              {/* Central location button */}
               <button
                 type="button"
-                className="center"
-                onClick={handleMyLocation}
-                disabled={loading || !!loadingCategory}
-                aria-label="Trouver les boutiques proches de ma position"
+                onClick={() => detectLocation(null, searchText)}
+                disabled={loading}
+                className="absolute left-1/2 top-1/2 z-20 flex h-28 w-28 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[7px] border-white bg-gradient-to-br from-green-400 to-green-600 text-white shadow-[0_12px_35px_rgba(22,163,74,0.35)] transition duration-300 hover:scale-105 hover:shadow-[0_16px_40px_rgba(22,163,74,0.4)] disabled:cursor-wait disabled:opacity-80 sm:h-32 sm:w-32"
               >
-                <span className="center-small">
-                  {loading ? "RECHERCHE" : "MA POSITION"}
+                {loading ? (
+                  <Loader2 className="mb-1 h-7 w-7 animate-spin" />
+                ) : (
+                  <LocateFixed className="mb-1 h-7 w-7" />
+                )}
+
+                <span className="text-lg font-black tracking-widest">
+                  MOI
                 </span>
-                {loading ? "..." : locationFound ? "LOCALISÉ" : "MOI"}
+
+                <span className="mt-0.5 text-[9px] font-bold tracking-[0.18em] text-green-50">
+                  {loading ? "RECHERCHE..." : "LOCALISER"}
+                </span>
               </button>
             </div>
           </div>
-        </div>
 
-        <div className="status" role="status" aria-live="polite">
-          {loading || loadingCategory
-            ? `Recherche en cours${
-                loadingCategory ? ` : ${loadingCategory}` : "..."
-              }`
-            : message}
-        </div>
+          <div className="relative z-10 mt-5 text-center">
+            <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  locationFound ? "bg-green-500" : "bg-slate-300"
+                }`}
+              />
+              {locationFound
+                ? "Votre position est détectée"
+                : "En attente de votre position"}
+            </div>
+          </div>
 
-        <div className="actions">
-          <button
-            type="button"
-            className="action"
-            onClick={() => router.push("/recherche")}
-          >
-            🛍️ Produits
-          </button>
-
-          <button
-            type="button"
-            className="action"
-            onClick={() => router.push("/boutiques")}
-          >
-            🏪 Boutiques
-          </button>
-
-          <button
-            type="button"
-            className="action"
-            onClick={() => router.push("/favoris")}
-          >
-            ❤️ Favoris
-          </button>
-
-          <button
-            type="button"
-            className="action"
-            onClick={handleRefresh}
-            disabled={loading || !!loadingCategory}
-          >
-            🔄 Actualiser
-          </button>
-        </div>
-
-        {showResults && (
-          <section className="results">
-            <div className="results-header">
-              <div className="results-title">
-                {selectedCategory
-                  ? `Boutiques — ${selectedCategory}`
-                  : locationFound
-                  ? "Boutiques à proximité"
-                  : "Résultats"}
+          {/* CATEGORIES */}
+          <div className="relative z-10 mx-auto mt-12 max-w-5xl">
+            <div className="mb-5 flex flex-col items-center justify-between gap-3 sm:flex-row">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Explorer par catégorie
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Touchez une catégorie pour rechercher les boutiques correspondantes.
+                </p>
               </div>
-              <div className="results-count">
-                {nearbyStores.length} résultat
-                {nearbyStores.length !== 1 ? "s" : ""}
-              </div>
+
+              {selectedCategory && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 text-xs font-bold text-green-700 transition hover:bg-green-100"
+                >
+                  <X size={14} />
+                  Effacer le filtre
+                </button>
+              )}
             </div>
 
-            {nearbyStores.length === 0 ? (
-              <div className="empty">
-                Aucune boutique correspondante pour le moment.
-              </div>
-            ) : (
-              <div className="store-grid">
-                {nearbyStores.map((store) => (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {categories.map((category) => {
+                const Icon = category.icon;
+                const active = selectedCategory === category.name;
+
+                const colorClasses: Record<string, string> = {
+                  blue: "bg-blue-50 text-blue-600",
+                  pink: "bg-pink-50 text-pink-600",
+                  orange: "bg-orange-50 text-orange-600",
+                  green: "bg-green-50 text-green-600",
+                  red: "bg-red-50 text-red-600",
+                  indigo: "bg-indigo-50 text-indigo-600",
+                  purple: "bg-purple-50 text-purple-600",
+                  amber: "bg-amber-50 text-amber-700",
+                };
+
+                return (
                   <button
+                    key={category.name}
                     type="button"
-                    key={store.id}
-                    className="store-card"
-                    onClick={() => openStore(store.id)}
-                    aria-label={`Ouvrir la boutique ${
-                      store.nom_boutique || "sans nom"
+                    onClick={() => handleCategoryClick(category.name)}
+                    disabled={loading}
+                    aria-pressed={active}
+                    className={`group flex min-h-[86px] items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md disabled:cursor-wait disabled:opacity-60 sm:p-4 ${
+                      active
+                        ? "border-green-500 bg-green-50 shadow-md ring-2 ring-green-100"
+                        : "border-slate-100 bg-white hover:border-green-200"
                     }`}
                   >
-                    {store.image ? (
-                      <img
-                        className="store-image"
-                        src={store.image}
-                        alt={store.nom_boutique || "Boutique MARCHIVA"}
-                      />
-                    ) : (
-                      <div className="store-placeholder">🏪</div>
+                    <span
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                        colorClasses[category.color]
+                      }`}
+                    >
+                      <Icon size={21} strokeWidth={2.2} />
+                    </span>
+
+                    <span className="min-w-0">
+                      <span className="block text-xs font-extrabold text-slate-800 sm:text-sm">
+                        {category.name}
+                      </span>
+                      <span className="mt-1 block text-[10px] font-medium text-slate-400">
+                        {active ? "Sélectionné" : "Explorer"}
+                      </span>
+                    </span>
+
+                    {active && (
+                      <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-green-500" />
                     )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                    <div className="store-info">
-                      <div className="store-name">
-                        {store.nom_boutique || "Boutique sans nom"}
+        {/* RESULTS */}
+        {showResults && (
+          <section className="scroll-mt-8" id="radar-results">
+            <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-xs font-extrabold tracking-widest text-green-600">
+                  <MapPinned size={16} />
+                  RÉSULTATS DU RADAR
+                </div>
+
+                <h2 className="text-2xl font-black text-slate-900">
+                  {activeCategory
+                    ? `Boutiques : ${activeCategory.name}`
+                    : "Boutiques à proximité"}
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-500">{message}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  detectLocation(selectedCategory, searchText)
+                }
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold text-slate-600 shadow-sm transition hover:border-green-300 hover:text-green-700 disabled:opacity-50"
+              >
+                <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+                Actualiser
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-100 bg-white px-6 py-16 text-center">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-green-50 text-green-600">
+                  <Loader2 size={30} className="animate-spin" />
+                </div>
+                <h3 className="font-bold text-slate-800">
+                  Le radar recherche...
+                </h3>
+                <p className="mt-2 text-sm text-slate-500">
+                  Nous recherchons les boutiques disponibles.
+                </p>
+              </div>
+            ) : nearbyStores.length > 0 ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {nearbyStores.map((store) => (
+                  <button
+                    key={store.id}
+                    type="button"
+                    onClick={() => router.push(`/boutiques/${store.id}`)}
+                    className="group overflow-hidden rounded-3xl border border-slate-100 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl"
+                  >
+                    <div className="relative h-48 overflow-hidden bg-slate-100">
+                      {store.image ? (
+                        <img
+                          src={store.image}
+                          alt={store.nom_boutique}
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-green-50 to-blue-50">
+                          <Store size={48} className="text-green-300" />
+                        </div>
+                      )}
+
+                      <div className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-extrabold text-green-700 shadow-sm backdrop-blur">
+                        BOUTIQUE MARCHIVA
                       </div>
 
-                      <div className="store-location">
-                        {[
-                          store.quartier,
-                          store.commune,
-                          store.ville,
-                        ]
-                          .filter(Boolean)
-                          .join(", ") || "Localisation non renseignée"}
+                      {store.distance !== null && (
+                        <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-green-500 px-3 py-2 text-xs font-bold text-white shadow-lg">
+                          <Navigation size={13} />
+                          {formatDistance(store.distance)}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="truncate text-lg font-extrabold text-slate-900 transition group-hover:text-green-600">
+                            {store.nom_boutique || "Boutique Marchiva"}
+                          </h3>
+                          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                            <MapPin size={14} className="shrink-0 text-green-500" />
+                            <span className="truncate">
+                              {getStoreAddress(store)}
+                            </span>
+                          </p>
+                        </div>
+
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-50 text-green-600 transition group-hover:bg-green-500 group-hover:text-white">
+                          <ArrowRight size={17} />
+                        </span>
                       </div>
 
-                      {Number.isFinite(store.distance) &&
-                        store.distance !== Number.POSITIVE_INFINITY && (
-                          <div className="store-distance">
-                            📍 {formatDistance(store.distance)}
-                          </div>
-                        )}
+                      <div className="mt-5 border-t border-slate-100 pt-4">
+                        <span className="text-xs font-bold text-green-600">
+                          Découvrir la boutique
+                        </span>
+                      </div>
                     </div>
                   </button>
                 ))}
               </div>
+            ) : (
+              <div className="rounded-3xl border border-slate-100 bg-white px-6 py-14 text-center">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-50 text-slate-400">
+                  <Store size={30} />
+                </div>
+
+                <h3 className="text-lg font-extrabold text-slate-800">
+                  Aucune boutique trouvée
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+                  {message}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="mt-6 rounded-xl bg-green-500 px-5 py-3 text-xs font-bold text-white transition hover:bg-green-600"
+                >
+                  Voir toutes les boutiques
+                </button>
+              </div>
             )}
           </section>
         )}
+
+        {/* INITIAL STATE */}
+        {!showResults && (
+          <div className="mx-auto max-w-2xl rounded-3xl border border-slate-100 bg-white px-6 py-8 text-center shadow-sm">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-green-50 text-green-600">
+              <LocateFixed size={24} />
+            </div>
+            <h3 className="font-extrabold text-slate-900">
+              Prêt à explorer ?
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              Lancez le radar avec le bouton MOI ou choisissez une catégorie
+              pour commencer votre découverte.
+            </p>
+          </div>
+        )}
+
       </div>
     </main>
   );

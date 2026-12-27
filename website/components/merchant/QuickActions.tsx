@@ -7,6 +7,7 @@ import {
   Package,
   Store,
   ChevronRight,
+  ArrowUpRight,
 } from "lucide-react";
 
 interface QuickActionsProps {
@@ -23,31 +24,45 @@ export default function QuickActions({
   const actions = [
     {
       title: "Ajouter un produit",
-      description: "Publier un nouveau produit",
+      description: "Mettez un nouvel article en vente",
       icon: PackagePlus,
       onClick: onAddProduct,
+      featured: true,
     },
     {
       title: "Mes produits",
-      description: "Gérer mes annonces",
+      description: "Consultez et gérez vos annonces",
       icon: Package,
       onClick: onProducts,
+      featured: false,
     },
     {
       title: "Ma boutique",
-      description: "Voir ma boutique en ligne",
+      description: "Accédez à votre vitrine en ligne",
       icon: Store,
       onClick: onStore,
+      featured: false,
     },
   ];
 
   return (
-    <section className="mt-6 w-full rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-      <h2 className="mb-4 text-xl font-bold text-gray-900 dark:text-white">
-        ⚡ Actions rapides
-      </h2>
+    <section className="mt-6 w-full rounded-3xl bg-white p-5 shadow-[0_4px_24px_rgba(15,23,42,0.045)] sm:p-6">
+      <div className="mb-5 flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold tracking-tight text-slate-900">
+            Actions rapides
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Gérez votre activité en quelques clics
+          </p>
+        </div>
 
-      <div className="space-y-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+          <ArrowUpRight size={21} strokeWidth={2.2} />
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {actions.map((action) => {
           const Icon = action.icon;
 
@@ -56,24 +71,34 @@ export default function QuickActions({
               key={action.title}
               type="button"
               onClick={action.onClick}
-              className="flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-gray-100 p-3 text-left transition hover:border-green-200 hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-500 dark:border-gray-800 dark:hover:bg-gray-800"
+              className={`group flex min-h-[88px] w-full items-center gap-3 rounded-2xl p-4 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                action.featured
+                  ? "bg-emerald-50 hover:bg-emerald-100"
+                  : "bg-slate-50 hover:bg-slate-100"
+              }`}
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-600">
-                <Icon size={23} />
+              <span
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:scale-105 ${
+                  action.featured
+                    ? "bg-emerald-500 text-white shadow-sm shadow-emerald-200"
+                    : "bg-white text-emerald-600 shadow-sm"
+                }`}
+              >
+                <Icon size={22} strokeWidth={2} />
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-gray-900 dark:text-white">
+                <span className="block text-sm font-bold text-slate-900">
                   {action.title}
                 </span>
-                <span className="mt-1 block text-sm text-gray-500 dark:text-gray-400">
+                <span className="mt-1 block text-xs leading-relaxed text-slate-500">
                   {action.description}
                 </span>
               </span>
 
               <ChevronRight
-                size={20}
-                className="shrink-0 text-gray-400"
+                size={19}
+                className="shrink-0 text-slate-400 transition-all duration-200 group-hover:translate-x-1 group-hover:text-emerald-600"
               />
             </button>
           );

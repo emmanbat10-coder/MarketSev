@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 /*
 ============================================================
@@ -2831,14 +2831,15 @@ const S: Record<string, Css> = {
   */
 
   page: {
-    minHeight: "100vh",
-    width: "100%",
-    display: "flex",
-    justifyContent: "center",
-    fontFamily:
-      "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    color: "#0F172A",
-  },
+  minHeight: "100vh",
+  width: "100%",
+  display: "flex",
+  justifyContent: "center",
+  fontFamily:
+    "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  color: "#0F172A",
+  background: "#FFFFFF",
+},
 
   column: {
     width: "100%",

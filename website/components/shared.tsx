@@ -1,3 +1,4 @@
+
 "use client";
 
 import React from "react";
@@ -12,20 +13,34 @@ import {
   Heart,
   Settings,
   ShieldCheck,
-  LogOut,
   Plus,
+  ArrowUpRight,
 } from "lucide-react";
 
-export function PageLoader({ text = "Chargement..." }: { text?: string }) {
+/* =========================================
+   PAGE LOADER
+========================================= */
+
+export function PageLoader({
+  text = "Chargement...",
+}: {
+  text?: string;
+}) {
   return (
-    <div className="min-h-[400px] flex items-center justify-center">
-      <div className="flex flex-col items-center gap-3 text-slate-500">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-500" />
-        <p className="text-sm">{text}</p>
+    <div className="flex min-h-[400px] items-center justify-center bg-white">
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50">
+          <Loader2 className="h-7 w-7 animate-spin text-emerald-500" />
+        </div>
+        <p className="text-sm font-medium text-slate-500">{text}</p>
       </div>
     </div>
   );
 }
+
+/* =========================================
+   EMPTY STATE
+========================================= */
 
 export function EmptyState({
   icon: Icon = Package,
@@ -41,12 +56,14 @@ export function EmptyState({
   actionHref?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50">
-        <Icon className="h-7 w-7 text-emerald-600" />
+    <div className="w-full rounded-3xl bg-white px-6 py-12 text-center shadow-[0_4px_24px_rgba(15,23,42,0.04)] sm:px-10">
+      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50">
+        <Icon className="h-8 w-8 text-emerald-600" strokeWidth={1.8} />
       </div>
 
-      <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+      <h3 className="text-lg font-bold tracking-tight text-slate-900">
+        {title}
+      </h3>
 
       {description && (
         <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
@@ -57,7 +74,7 @@ export function EmptyState({
       {action && actionHref && (
         <Link
           href={actionHref}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600"
+          className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-200/50 transition hover:bg-emerald-600 active:scale-[0.98]"
         >
           {action}
           <ArrowRight className="h-4 w-4" />
@@ -66,6 +83,10 @@ export function EmptyState({
     </div>
   );
 }
+
+/* =========================================
+   SECTION TITLE
+========================================= */
 
 export function SectionTitle({
   title,
@@ -80,20 +101,22 @@ export function SectionTitle({
 }) {
   return (
     <div className="mb-5 flex items-end justify-between gap-4">
-      <div>
+      <div className="min-w-0">
         <h2 className="text-xl font-bold tracking-tight text-slate-900">
           {title}
         </h2>
 
         {description && (
-          <p className="mt-1 text-sm text-slate-500">{description}</p>
+          <p className="mt-1 text-sm leading-5 text-slate-500">
+            {description}
+          </p>
         )}
       </div>
 
       {href && (
         <Link
           href={href}
-          className="hidden items-center gap-1 text-sm font-semibold text-emerald-600 transition hover:text-emerald-700 sm:flex"
+          className="hidden shrink-0 items-center gap-1.5 text-sm font-semibold text-emerald-600 transition hover:text-emerald-700 sm:inline-flex"
         >
           {actionLabel}
           <ChevronRight className="h-4 w-4" />
@@ -102,6 +125,10 @@ export function SectionTitle({
     </div>
   );
 }
+
+/* =========================================
+   STAT CARD
+========================================= */
 
 export function StatCard({
   icon: Icon,
@@ -115,28 +142,41 @@ export function StatCard({
   href?: string;
 }) {
   const content = (
-    <div className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <div className="flex items-start justify-between">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50">
-          <Icon className="h-5 w-5 text-emerald-600" />
+    <div className="group h-full rounded-3xl bg-white p-5 shadow-[0_4px_24px_rgba(15,23,42,0.045)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
+      <div className="flex items-center justify-between">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-500 group-hover:text-white">
+          <Icon className="h-5 w-5" strokeWidth={2} />
         </div>
 
         {href && (
-          <ChevronRight className="h-5 w-5 text-slate-300 transition group-hover:translate-x-1 group-hover:text-emerald-500" />
+          <ArrowUpRight className="h-5 w-5 text-slate-300 transition group-hover:text-emerald-500" />
         )}
       </div>
 
-      <p className="mt-4 text-2xl font-bold text-slate-900">{value}</p>
-      <p className="mt-1 text-sm text-slate-500">{label}</p>
+      <p className="mt-5 text-3xl font-extrabold tracking-tight text-slate-900">
+        {value}
+      </p>
+
+      <p className="mt-1 text-sm font-medium text-slate-500">
+        {label}
+      </p>
     </div>
   );
 
   if (href) {
-    return <Link href={href}>{content}</Link>;
+    return (
+      <Link href={href} className="block h-full">
+        {content}
+      </Link>
+    );
   }
 
   return content;
 }
+
+/* =========================================
+   QUICK ACTION
+========================================= */
 
 export function QuickAction({
   icon: Icon,
@@ -152,26 +192,30 @@ export function QuickAction({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
+      className="group flex min-h-[84px] items-center gap-4 rounded-2xl bg-white p-4 shadow-[0_3px_18px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-50/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 transition group-hover:bg-emerald-50">
-        <Icon className="h-5 w-5 text-slate-600 transition group-hover:text-emerald-600" />
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-500 group-hover:text-white">
+        <Icon className="h-5 w-5" strokeWidth={2} />
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-slate-900">{title}</p>
+        <p className="font-bold text-slate-900">{title}</p>
 
         {description && (
-          <p className="mt-1 truncate text-xs text-slate-500">
+          <p className="mt-1 truncate text-xs leading-5 text-slate-500">
             {description}
           </p>
         )}
       </div>
 
-      <ChevronRight className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-emerald-500" />
+      <ChevronRight className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-emerald-600" />
     </Link>
   );
 }
+
+/* =========================================
+   DASHBOARD HEADER
+========================================= */
 
 export function DashboardHeader({
   eyebrow,
@@ -185,15 +229,15 @@ export function DashboardHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-      <div>
+    <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-2 text-sm font-semibold text-emerald-600">
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.12em] text-emerald-600">
             {eyebrow}
           </p>
         )}
 
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           {title}
         </h1>
 
@@ -204,10 +248,18 @@ export function DashboardHeader({
         )}
       </div>
 
-      {action && <div className="shrink-0">{action}</div>}
+      {action && (
+        <div className="shrink-0">
+          {action}
+        </div>
+      )}
     </div>
   );
 }
+
+/* =========================================
+   PRIMARY BUTTON
+========================================= */
 
 export function PrimaryButton({
   children,
@@ -223,7 +275,7 @@ export function PrimaryButton({
   disabled?: boolean;
 }) {
   const className =
-    "inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-white shadow-sm shadow-emerald-200/50 transition hover:bg-emerald-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
 
   if (href) {
     return (
@@ -245,6 +297,10 @@ export function PrimaryButton({
   );
 }
 
+/* =========================================
+   SECONDARY BUTTON
+========================================= */
+
 export function SecondaryButton({
   children,
   href,
@@ -255,7 +311,7 @@ export function SecondaryButton({
   onClick?: () => void;
 }) {
   const className =
-    "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700";
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700 active:scale-[0.98]";
 
   if (href) {
     return (
@@ -266,11 +322,19 @@ export function SecondaryButton({
   }
 
   return (
-    <button type="button" onClick={onClick} className={className}>
+    <button
+      type="button"
+      onClick={onClick}
+      className={className}
+    >
       {children}
     </button>
   );
 }
+
+/* =========================================
+   DASHBOARD NAVIGATION
+========================================= */
 
 export function DashboardNavigation({
   role = "merchant",
@@ -292,7 +356,7 @@ export function DashboardNavigation({
   const links = role === "admin" ? adminLinks : merchantLinks;
 
   return (
-    <nav className="flex flex-wrap gap-2">
+    <nav className="flex flex-wrap items-center gap-2">
       {links.map((item) => {
         const Icon = item.icon;
 
@@ -300,7 +364,7 @@ export function DashboardNavigation({
           <Link
             key={item.href}
             href={item.href}
-            className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <Icon className="h-4 w-4" />
             {item.label}
@@ -310,6 +374,10 @@ export function DashboardNavigation({
     </nav>
   );
 }
+
+/* =========================================
+   ADD BUTTON
+========================================= */
 
 export function AddButton({
   href,
@@ -321,13 +389,17 @@ export function AddButton({
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-600"
+      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-200/50 transition hover:bg-emerald-600 active:scale-[0.98]"
     >
-      <Plus className="h-4 w-4" />
+      <Plus className="h-4 w-4" strokeWidth={2.5} />
       {children}
     </Link>
   );
 }
+
+/* =========================================
+   SEARCH BOX
+========================================= */
 
 export function SearchBox({
   placeholder = "Rechercher...",
@@ -341,11 +413,15 @@ export function SearchBox({
       <input
         type="search"
         placeholder={placeholder}
-        className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/10"
+        className="h-12 w-full rounded-2xl bg-white pl-11 pr-4 text-sm font-medium text-slate-900 shadow-[0_3px_16px_rgba(15,23,42,0.04)] outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20"
       />
     </div>
   );
 }
+
+/* =========================================
+   STATUS BADGE
+========================================= */
 
 export function StatusBadge({
   status,
@@ -355,18 +431,25 @@ export function StatusBadge({
   children?: React.ReactNode;
 }) {
   const styles = {
-    active: "bg-emerald-50 text-emerald-700 border-emerald-100",
-    inactive: "bg-slate-100 text-slate-600 border-slate-200",
-    warning: "bg-amber-50 text-amber-700 border-amber-100",
-    suspended: "bg-red-50 text-red-700 border-red-100",
+    active: "bg-emerald-50 text-emerald-700",
+    inactive: "bg-slate-100 text-slate-600",
+    warning: "bg-amber-50 text-amber-700",
+    suspended: "bg-red-50 text-red-700",
+  };
+
+  const labels = {
+    active: "Actif",
+    inactive: "Inactif",
+    warning: "En attente",
+    suspended: "Suspendu",
   };
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
+      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${styles[status]}`}
     >
-      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
-      {children || status}
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {children || labels[status]}
     </span>
   );
 }

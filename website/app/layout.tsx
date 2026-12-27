@@ -16,9 +16,20 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MARCHIVA",
-  description:
-    "MARCHIVA — Découvrez les produits et boutiques disponibles autour de vous.",
+  metadataBase: new URL('https://marchivapp.com'),
+  title: 'Marchiva',
+  description: 'Marchiva vous permet de découvrir des boutiques, explorer des produits et comparer les prix en République démocratique du Congo.',
+  applicationName: 'Marchiva',
+  icons: { icon: '/icon.jpg', shortcut: '/icon.jpg', apple: '/icon.jpg' },
+  openGraph: {
+    type: 'website',
+    locale: 'fr_FR',
+    url: 'https://marchivapp.com/',
+    siteName: 'Marchiva',
+    title: 'Marchiva',
+    description: 'Découvrez des boutiques, explorez des produits et comparez les prix en RDC.',
+    images: [{ url: '/logo-marchiva.jpeg', width: 1254, height: 1254, alt: 'Logo officiel Marchiva' }],
+  },
 };
 
 export default function RootLayout({
@@ -32,6 +43,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     ><body className="min-h-screen bg-white font-sans pb-24 md:pb-28">
 
+        <script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify({"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Marchiva","url":"https://marchivapp.com/"},{"@type":"Organization","name":"Marchiva","url":"https://marchivapp.com/","logo":{"@type":"ImageObject","url":"https://marchivapp.com/logo-marchiva.jpeg","width":1254,"height":1254}}]})}} />
         {children}
 
         <MobileNavigation />

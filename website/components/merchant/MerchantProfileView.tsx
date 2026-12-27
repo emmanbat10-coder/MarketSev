@@ -1,3 +1,4 @@
+﻿
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -36,13 +37,12 @@ type DialogState = {
   onConfirm?: () => void;
 } | null;
 
-export default function MerchantProfileView({ onLoggedOut }: MerchantProfileViewProps) {
+export default function MerchantProfileView({
+  onLoggedOut,
+}: MerchantProfileViewProps) {
   const router = useRouter();
 
-  // =====================================================
   // ÉTATS
-  // =====================================================
-
   const [loading, setLoading] = useState(true);
   const [store, setStore] = useState<any>(null);
   const [productsCount, setProductsCount] = useState(0);
@@ -53,53 +53,66 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
 
   const firstLoad = useRef(true);
 
-  // IMAGE DE PARTAGE (préparée dès l'ouverture)
-  const storeImage = store?.image || store?.image_url || store?.logo || store?.photo || null;
+  // IMAGE DE PARTAGE
+  const storeImage =
+    store?.image ||
+    store?.image_url ||
+    store?.logo ||
+    store?.photo ||
+    null;
 
-  const { fileRef: shareFileRef, promiseRef: sharePromiseRef } = useShareImage(
+  const {
+    fileRef: shareFileRef,
+    promiseRef: sharePromiseRef,
+  } = useShareImage(
     storeImage,
     `marchiva-boutique-${store?.id ?? "boutique"}.jpg`
   );
 
-  // =====================================================
-  // MESSAGE TEMPORAIRE + FENÊTRE (remplacent Alert.alert)
-  // =====================================================
-
+  // NOTIFICATIONS TEMPORAIRES
   const [toast, setToast] = useState<{
     title: string;
     message: string;
     type: "success" | "error";
   } | null>(null);
+
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
-    (title: string, message: string, type: "success" | "error" = "success") => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
+    (
+      title: string,
+      message: string,
+      type: "success" | "error" = "success"
+    ) => {
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+
       setToast({ title, message, type });
-      toastTimer.current = setTimeout(() => setToast(null), 4200);
+
+      toastTimer.current = setTimeout(() => {
+        setToast(null);
+      }, 4200);
     },
     []
   );
 
   useEffect(() => {
     return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
     };
   }, []);
 
   const [dialog, setDialog] = useState<DialogState>(null);
 
-  // =====================================================
-  // CHARGER LES DONNÉES
-  // =====================================================
-
+  // CHARGEMENT DES DONNÉES
   const loadData = useCallback(async () => {
     try {
       if (firstLoad.current) {
         setLoading(true);
       }
-
-      // SESSION
 
       const {
         data: { session },
@@ -112,7 +125,6 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       }
 
       if (!session) {
-        console.log("Aucune session.");
         setStore(null);
         setProductsCount(0);
         setFavoritesCount(0);
@@ -123,7 +135,6 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       const userId = session.user.id;
 
       // BOUTIQUE
-
       const { data: storeData, error: storeError } = await supabase
         .from("stores")
         .select("*")
@@ -137,12 +148,10 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       if (storeData) {
         setStore(storeData);
       } else {
-        console.log("Aucune boutique trouvée.");
         setStore(null);
       }
 
       // PRODUITS
-
       const { count: productCount, error: productError } = await supabase
         .from("products")
         .select("*", { count: "exact", head: true })
@@ -155,13 +164,13 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       setProductsCount(productCount || 0);
 
       // FAVORIS / ABONNÉS À LA BOUTIQUE
-
       if (storeData?.id) {
-        const { count: favoriteCount, error: favoriteError } = await supabase
-          .from("store_notification_subscriptions")
-          .select("*", { count: "exact", head: true })
-          .eq("store_id", storeData.id)
-          .eq("enabled", true);
+        const { count: favoriteCount, error: favoriteError } =
+          await supabase
+            .from("store_notification_subscriptions")
+            .select("*", { count: "exact", head: true })
+            .eq("store_id", storeData.id)
+            .eq("enabled", true);
 
         if (favoriteError) {
           console.log("Erreur favoris :", favoriteError);
@@ -174,9 +183,11 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       }
 
       // ABONNEMENT
-
       if (storeData?.id) {
-        const { data: subscriptionData, error: subscriptionError } = await supabase
+        const {
+          data: subscriptionData,
+          error: subscriptionError,
+        } = await supabase
           .from("subscriptions")
           .select("*")
           .eq("store_id", storeData.id)
@@ -199,14 +210,18 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     }
   }, []);
 
-  // CHARGEMENT À CHAQUE RETOUR SUR LA PAGE (équivalent useFocusEffect)
-
+  // RECHARGEMENT AU RETOUR SUR LA PAGE
   useEffect(() => {
     void loadData();
 
-    const onFocus = () => void loadData();
+    const onFocus = () => {
+      void loadData();
+    };
+
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void loadData();
+      if (document.visibilityState === "visible") {
+        void loadData();
+      }
     };
 
     window.addEventListener("focus", onFocus);
@@ -218,22 +233,26 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     };
   }, [loadData]);
 
-  // =====================================================
-  // LOCALISER LA BOUTIQUE
-  // =====================================================
-
+  // LOCALISATION DE LA BOUTIQUE
   function getCurrentPosition(): Promise<GeolocationPosition> {
     return new Promise((resolve, reject) => {
-      if (typeof navigator === "undefined" || !navigator.geolocation) {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.geolocation
+      ) {
         reject({ code: 0 });
         return;
       }
 
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: true,
-        timeout: 20000,
-        maximumAge: 0,
-      });
+      navigator.geolocation.getCurrentPosition(
+        resolve,
+        reject,
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 0,
+        }
+      );
     });
   }
 
@@ -241,7 +260,11 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     if (locationLoading) return;
 
     if (!store?.id) {
-      showToast("Boutique introuvable", "Impossible de trouver votre boutique.", "error");
+      showToast(
+        "Boutique introuvable",
+        "Impossible de trouver votre boutique.",
+        "error"
+      );
       return;
     }
 
@@ -253,7 +276,6 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       try {
         position = await getCurrentPosition();
       } catch (geoError: any) {
-        // 1 = autorisation refusée, 2 = localisation indisponible, 3 = délai dépassé
         if (geoError?.code === 1) {
           setDialog({
             title: "Autorisation nécessaire",
@@ -261,10 +283,14 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
               "Marchiva a besoin de votre position pour enregistrer l'emplacement de votre boutique. Autorisez la localisation dans votre navigateur puis réessayez.",
             confirmLabel: "Compris",
           });
-        } else if (geoError?.code === 2 || geoError?.code === 0) {
+        } else if (
+          geoError?.code === 2 ||
+          geoError?.code === 0
+        ) {
           setDialog({
             title: "Localisation désactivée",
-            message: "Activez la localisation de votre appareil puis réessayez.",
+            message:
+              "Activez la localisation de votre appareil puis réessayez.",
             confirmLabel: "Compris",
           });
         } else {
@@ -282,15 +308,17 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       const latitude = position.coords.latitude;
       const longitude = position.coords.longitude;
 
-      // ENREGISTRER DANS SUPABASE
-
+      // ENREGISTREMENT DANS SUPABASE
       const { error } = await supabase
         .from("stores")
         .update({ latitude, longitude })
         .eq("id", store.id);
 
       if (error) {
-        console.log("Erreur enregistrement localisation :", error);
+        console.log(
+          "Erreur enregistrement localisation :",
+          error
+        );
 
         showToast(
           "Erreur",
@@ -301,12 +329,15 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         return;
       }
 
-      // METTRE À JOUR L'ÉTAT LOCAL
-
+      // MISE À JOUR LOCALE
       setStore((currentStore: any) => {
         if (!currentStore) return currentStore;
 
-        return { ...currentStore, latitude, longitude };
+        return {
+          ...currentStore,
+          latitude,
+          longitude,
+        };
       });
 
       showToast(
@@ -326,36 +357,35 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     }
   }
 
-  // =====================================================
-  // BOUTIQUE LOCALISÉE ? / SUSPENDUE ?
-  // =====================================================
-
+  // VÉRIFICATIONS
   const hasLocation =
-    typeof store?.latitude === "number" && typeof store?.longitude === "number";
+    typeof store?.latitude === "number" &&
+    typeof store?.longitude === "number";
 
   const isSuspended = store?.is_suspended === true;
 
-  // =====================================================
-  // ABONNEMENT EXPIRÉ ?
-  // =====================================================
-
+  // ABONNEMENT EXPIRÉ
   const isSubscriptionExpired = (() => {
     if (!subscription) return true;
 
-    const subscriptionStatus = String(subscription?.status || subscription?.statut || "")
+    const subscriptionStatus = String(
+      subscription?.status || subscription?.statut || ""
+    )
       .toLowerCase()
       .trim();
 
     if (
-      subscriptionStatus === "expired" ||
-      subscriptionStatus === "expire" ||
-      subscriptionStatus === "expiré" ||
-      subscriptionStatus === "expiree" ||
-      subscriptionStatus === "inactive" ||
-      subscriptionStatus === "inactif" ||
-      subscriptionStatus === "terminated" ||
-      subscriptionStatus === "canceled" ||
-      subscriptionStatus === "cancelled"
+      [
+        "expired",
+        "expire",
+        "expiré",
+        "expiree",
+        "inactive",
+        "inactif",
+        "terminated",
+        "canceled",
+        "cancelled",
+      ].includes(subscriptionStatus)
     ) {
       return true;
     }
@@ -373,21 +403,22 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
 
     const expiration = new Date(expirationDate);
 
-    if (Number.isNaN(expiration.getTime())) return false;
+    if (Number.isNaN(expiration.getTime())) {
+      return false;
+    }
 
     return expiration.getTime() < Date.now();
   })();
 
-  // =====================================================
   // DATE DE SUSPENSION
-  // =====================================================
-
   function formatSuspensionDate(date?: string) {
     if (!date) return null;
 
     const parsed = new Date(date);
 
-    if (Number.isNaN(parsed.getTime())) return null;
+    if (Number.isNaN(parsed.getTime())) {
+      return null;
+    }
 
     return parsed.toLocaleDateString("fr-FR", {
       day: "2-digit",
@@ -396,20 +427,23 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     });
   }
 
-  // =====================================================
   // NAVIGATION
-  // =====================================================
-
   function openEditProfile() {
     router.push("/merchant/edit-profile");
   }
 
   function openLanguage() {
-    showToast("Langue", "Le choix de la langue sera disponible prochainement.");
+    showToast(
+      "Langue",
+      "Le choix de la langue sera disponible prochainement."
+    );
   }
 
   function openDarkMode() {
-    showToast("Mode sombre", "Le mode sombre sera disponible prochainement.");
+    showToast(
+      "Mode sombre",
+      "Le mode sombre sera disponible prochainement."
+    );
   }
 
   function openNotifications() {
@@ -440,13 +474,12 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
   }
 
   function openMyStore() {
-    if (!store) {
-      showToast("Ma boutique", "Votre boutique est introuvable.", "error");
-      return;
-    }
-
-    if (!store.id) {
-      showToast("Ma boutique", "L'identifiant de votre boutique est introuvable.", "error");
+    if (!store?.id) {
+      showToast(
+        "Ma boutique",
+        "Votre boutique est introuvable.",
+        "error"
+      );
       return;
     }
 
@@ -474,7 +507,7 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       return;
     }
 
-    router.push("/merchant/add-product");
+    router.push("/marchand/produits/nouveau");
   }
 
   function openProducts() {
@@ -488,20 +521,20 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       return;
     }
 
-    router.push("/merchant/products");
+    router.push("/marchand/produits");
   }
 
-  // =====================================================
-  // COPIER LA PRÉSENTATION DE LA BOUTIQUE
-  // =====================================================
-
+  // PRÉSENTATION DE LA BOUTIQUE
   function buildStoreMessage() {
-    const storeName = store?.nom_boutique || "Boutique Marchiva";
+    const storeName =
+      store?.nom_boutique || "Boutique Marchiva";
 
     const description =
-      store?.description?.trim() || "Découvrez nos produits sur Marchiva.";
+      store?.description?.trim() ||
+      "Découvrez nos produits sur Marchiva.";
 
-    const storeUrl = `https://marchivapp.com/boutiques/${store?.id}`;
+    const storeUrl =
+      `https://marchivapp.com/boutiques/${store?.id}`;
 
     return {
       storeName,
@@ -543,20 +576,23 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     }
   }
 
-  // =====================================================
-  // PARTAGER LA BOUTIQUE AVEC SON LOGO
-  // =====================================================
-
+  // PARTAGE DE LA BOUTIQUE
   async function shareMyStore() {
     if (!store?.id) {
-      showToast("Boutique introuvable", "Impossible de récupérer votre boutique.", "error");
+      showToast(
+        "Boutique introuvable",
+        "Impossible de récupérer votre boutique.",
+        "error"
+      );
       return;
     }
 
     try {
       const { storeName, message } = buildStoreMessage();
 
-      const file = shareFileRef.current ?? (await sharePromiseRef.current);
+      const file =
+        shareFileRef.current ??
+        (await sharePromiseRef.current);
 
       const result = await shareWithImage({
         title: storeName,
@@ -565,7 +601,10 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       });
 
       if (result === "copied") {
-        showToast("Partage", "Présentation de la boutique copiée.");
+        showToast(
+          "Partage",
+          "Présentation de la boutique copiée."
+        );
       } else if (result === "text" && storeImage) {
         showToast(
           "Partage",
@@ -586,16 +625,14 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
     }
   }
 
-  // =====================================================
   // DÉCONNEXION
-  // =====================================================
-
   function confirmLogout() {
     if (loggingOut) return;
 
     setDialog({
       title: "Se déconnecter",
-      message: "Voulez-vous vraiment vous déconnecter de votre compte commerçant ?",
+      message:
+        "Voulez-vous vraiment vous déconnecter de votre compte commerçant ?",
       confirmLabel: "Se déconnecter",
       cancelLabel: "Annuler",
       destructive: true,
@@ -616,7 +653,11 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
 
         setLoggingOut(false);
 
-        showToast("Erreur", "Impossible de se déconnecter. Veuillez réessayer.", "error");
+        showToast(
+          "Erreur",
+          "Impossible de se déconnecter. Veuillez réessayer.",
+          "error"
+        );
 
         return;
       }
@@ -624,7 +665,6 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       if (onLoggedOut) {
         await onLoggedOut();
       } else {
-        // Change cette route si ta page de connexion est ailleurs
         router.replace("/");
       }
     } catch (error) {
@@ -632,35 +672,36 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
 
       setLoggingOut(false);
 
-      showToast("Erreur", "Une erreur est survenue pendant la déconnexion.", "error");
+      showToast(
+        "Erreur",
+        "Une erreur est survenue pendant la déconnexion.",
+        "error"
+      );
     }
   }
 
-  // =====================================================
   // CHARGEMENT
-  // =====================================================
-
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <Loader2 size={34} className="animate-spin text-emerald-600" />
+      <div className="flex min-h-screen flex-col items-center justify-center bg-white">
+        <Loader2
+          size={34}
+          className="animate-spin text-emerald-600"
+        />
 
-        <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-3 text-sm text-slate-500">
           Chargement de votre profil...
         </p>
       </div>
     );
   }
 
-  // =====================================================
-  // ÉCRAN
-  // =====================================================
-
+  // ÉCRAN PRINCIPAL
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-white text-slate-900">
       <div className="mx-auto max-w-2xl p-4 pb-10 sm:p-6">
-        {/* EN-TÊTE PROFIL */}
 
+        {/* EN-TÊTE PROFIL */}
         <ProfileHeader
           store={store}
           onEdit={openEditProfile}
@@ -669,30 +710,33 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         />
 
         {/* ABONNEMENT EXPIRÉ */}
-
         {isSubscriptionExpired && store && (
-          <div className="mb-1 mt-[18px] w-full overflow-hidden rounded-[20px] border border-red-200 bg-white shadow-[0_5px_12px_rgba(127,29,29,0.08)] dark:border-red-900 dark:bg-slate-900 dark:shadow-none">
+          <div className="mb-1 mt-[18px] w-full overflow-hidden rounded-[20px] border border-red-200 bg-white shadow-[0_5px_12px_rgba(127,29,29,0.08)]">
             <div className="h-[5px] w-full bg-red-500" />
 
             <div className="flex items-center px-4 pb-[13px] pt-[17px]">
-              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-500/10">
-                <AlertTriangle size={27} strokeWidth={2.4} className="text-red-600" />
+              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-red-200 bg-red-50">
+                <AlertTriangle
+                  size={27}
+                  strokeWidth={2.4}
+                  className="text-red-600"
+                />
               </div>
 
               <div className="ml-[13px] flex-1">
-                <p className="text-lg font-black text-red-700 dark:text-red-400">
+                <p className="text-lg font-black text-red-700">
                   Votre boutique a expiré
                 </p>
 
-                <p className="mt-[5px] text-[13px] leading-[19px] text-slate-500 dark:text-slate-400">
+                <p className="mt-[5px] text-[13px] leading-[19px] text-slate-500">
                   Votre abonnement est arrivé à expiration. Votre boutique n'est
                   actuellement plus visible par les clients sur Marchiva.
                 </p>
               </div>
             </div>
 
-            <div className="mx-4 mb-[13px] rounded-[14px] border border-orange-200 bg-orange-50 p-[13px] dark:border-orange-900 dark:bg-orange-500/10">
-              <p className="text-[13px] font-semibold leading-[19px] text-orange-900 dark:text-orange-200">
+            <div className="mx-4 mb-[13px] rounded-[14px] border border-orange-200 bg-orange-50 p-[13px]">
+              <p className="text-[13px] font-semibold leading-[19px] text-orange-900">
                 Pour réactiver votre boutique et continuer à proposer vos produits aux
                 clients, vous devez renouveler votre abonnement.
               </p>
@@ -703,34 +747,45 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
               onClick={openSubscription}
               className="mx-4 mb-4 flex min-h-[48px] w-[calc(100%-2rem)] items-center justify-center rounded-[14px] bg-red-600 px-3.5 shadow-[0_4px_8px_rgba(153,27,27,0.16)] transition hover:bg-red-700 active:scale-[0.98]"
             >
-              <Calendar size={18} strokeWidth={2.4} className="text-white" />
+              <Calendar
+                size={18}
+                strokeWidth={2.4}
+                className="text-white"
+              />
 
               <span className="ml-2 flex-1 text-left text-[13px] font-black text-white">
                 Renouveler mon abonnement
               </span>
 
-              <ChevronRight size={19} strokeWidth={2.4} className="text-white" />
+              <ChevronRight
+                size={19}
+                strokeWidth={2.4}
+                className="text-white"
+              />
             </button>
           </div>
         )}
 
-        {/* CARTE BOUTIQUE SUSPENDUE */}
-
+        {/* BOUTIQUE SUSPENDUE */}
         {isSuspended && (
-          <div className="mb-1 mt-[18px] w-full overflow-hidden rounded-[20px] border border-red-200 bg-white shadow-[0_5px_12px_rgba(127,29,29,0.08)] dark:border-red-900 dark:bg-slate-900 dark:shadow-none">
+          <div className="mb-1 mt-[18px] w-full overflow-hidden rounded-[20px] border border-red-200 bg-white shadow-[0_5px_12px_rgba(127,29,29,0.08)]">
             <div className="h-[5px] w-full bg-red-500" />
 
             <div className="flex items-center px-4 pb-3 pt-[17px]">
-              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-500/10">
-                <ShieldAlert size={27} strokeWidth={2.3} className="text-red-600" />
+              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border border-red-200 bg-red-50">
+                <ShieldAlert
+                  size={27}
+                  strokeWidth={2.3}
+                  className="text-red-600"
+                />
               </div>
 
               <div className="ml-[13px] flex-1">
-                <p className="text-[17px] font-black text-red-700 dark:text-red-400">
+                <p className="text-[17px] font-black text-red-700">
                   Boutique suspendue
                 </p>
 
-                <p className="mt-[5px] text-[13px] leading-[19px] text-slate-500 dark:text-slate-400">
+                <p className="mt-[5px] text-[13px] leading-[19px] text-slate-500">
                   Votre boutique est temporairement désactivée et n'est plus visible
                   publiquement.
                 </p>
@@ -738,16 +793,20 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
             </div>
 
             {store?.suspension_reason && (
-              <div className="mx-4 mt-[5px] rounded-[14px] border border-orange-200 bg-orange-50 p-[13px] dark:border-orange-900 dark:bg-orange-500/10">
+              <div className="mx-4 mt-[5px] rounded-[14px] border border-orange-200 bg-orange-50 p-[13px]">
                 <div className="flex items-center">
-                  <AlertTriangle size={17} strokeWidth={2.2} className="text-red-700" />
+                  <AlertTriangle
+                    size={17}
+                    strokeWidth={2.2}
+                    className="text-red-700"
+                  />
 
-                  <span className="ml-[7px] text-xs font-black text-orange-800 dark:text-orange-300">
+                  <span className="ml-[7px] text-xs font-black text-orange-800">
                     Motif de la suspension
                   </span>
                 </div>
 
-                <p className="mt-[7px] text-[13px] leading-[19px] text-orange-900 dark:text-orange-200">
+                <p className="mt-[7px] text-[13px] leading-[19px] text-orange-900">
                   {store.suspension_reason}
                 </p>
               </div>
@@ -755,16 +814,19 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
 
             {store?.suspended_at && (
               <div className="mx-4 mt-3 flex items-center">
-                <Calendar size={16} className="text-slate-500" />
+                <Calendar
+                  size={16}
+                  className="text-slate-500"
+                />
 
-                <span className="ml-[7px] text-xs text-slate-500 dark:text-slate-400">
+                <span className="ml-[7px] text-xs text-slate-500">
                   Suspendue le {formatSuspensionDate(store.suspended_at)}
                 </span>
               </div>
             )}
 
-            <div className="mx-4 mb-4 mt-[13px] border-t border-slate-100 pt-3 dark:border-slate-800">
-              <p className="text-xs leading-[18px] text-slate-500 dark:text-slate-400">
+            <div className="mx-4 mb-4 mt-[13px] border-t border-slate-100 pt-3">
+              <p className="text-xs leading-[18px] text-slate-500">
                 Contactez l'administration de Marchiva si vous pensez que cette
                 suspension est une erreur.
               </p>
@@ -773,11 +835,12 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         )}
 
         {/* STATISTIQUES */}
-
-        <StatisticsCard products={productsCount} favorites={favoritesCount} />
+        <StatisticsCard
+          products={productsCount}
+          favorites={favoritesCount}
+        />
 
         {/* ACTIONS RAPIDES */}
-
         <QuickActions
           onAddProduct={openAddProduct}
           onProducts={openProducts}
@@ -785,11 +848,12 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         />
 
         {/* ABONNEMENT */}
-
-        <SubscriptionCard subscription={subscription} onPress={openSubscription} />
+        <SubscriptionCard
+          subscription={subscription}
+          onPress={openSubscription}
+        />
 
         {/* PARAMÈTRES */}
-
         <SettingsSection
           onEdit={openEditProfile}
           onLanguage={openLanguage}
@@ -802,23 +866,30 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         />
 
         {/* LOCALISATION DE LA BOUTIQUE */}
-
         {store && (
-          <div className="mt-[18px] flex w-full rounded-[20px] border border-green-100 bg-white p-4 shadow-[0_4px_10px_rgba(22,101,52,0.06)] dark:border-emerald-900 dark:bg-slate-900 dark:shadow-none">
-            <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl border border-green-200 bg-[#F0FDF4] dark:border-emerald-900 dark:bg-slate-800">
+          <div className="mt-[18px] flex w-full rounded-[20px] border border-emerald-100 bg-white p-4 shadow-[0_4px_10px_rgba(22,101,52,0.06)]">
+            <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50">
               {hasLocation ? (
-                <Navigation size={24} strokeWidth={2.3} className="text-emerald-600" />
+                <Navigation
+                  size={24}
+                  strokeWidth={2.3}
+                  className="text-emerald-600"
+                />
               ) : (
-                <MapPin size={24} strokeWidth={2.3} className="text-emerald-600" />
+                <MapPin
+                  size={24}
+                  strokeWidth={2.3}
+                  className="text-emerald-600"
+                />
               )}
             </div>
 
             <div className="ml-[13px] min-w-0 flex-1">
-              <p className="text-[9px] font-black tracking-[0.1em] text-green-600">
+              <p className="text-[9px] font-black tracking-[0.1em] text-emerald-600">
                 LOCALISATION
               </p>
 
-              <p className="mt-[3px] text-base font-black">
+              <p className="mt-[3px] text-base font-black text-slate-900">
                 Localisation de ma boutique
               </p>
 
@@ -829,14 +900,14 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
                   }`}
                 />
 
-                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                <span className="text-xs font-extrabold text-slate-600">
                   {hasLocation
                     ? "Position enregistrée"
                     : "Position non encore enregistrée"}
                 </span>
               </div>
 
-              <p className="mt-2 text-xs leading-[18px] text-slate-500 dark:text-slate-400">
+              <p className="mt-2 text-xs leading-[18px] text-slate-500">
                 {hasLocation
                   ? "La position de votre boutique est utilisée pour permettre aux clients de la trouver autour d'eux."
                   : "Placez-vous physiquement dans votre boutique avant d'utiliser cette fonction. Votre position actuelle sera enregistrée comme emplacement de la boutique."}
@@ -851,9 +922,16 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
                 }`}
               >
                 {locationLoading ? (
-                  <Loader2 size={17} className="animate-spin text-white" />
+                  <Loader2
+                    size={17}
+                    className="animate-spin text-white"
+                  />
                 ) : (
-                  <MapPin size={17} strokeWidth={2.4} className="text-white" />
+                  <MapPin
+                    size={17}
+                    strokeWidth={2.4}
+                    className="text-white"
+                  />
                 )}
 
                 <span className="ml-[7px] flex-1 text-left text-xs font-black text-white">
@@ -865,7 +943,11 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
                 </span>
 
                 {!locationLoading && (
-                  <ChevronRight size={17} strokeWidth={2.4} className="text-white" />
+                  <ChevronRight
+                    size={17}
+                    strokeWidth={2.4}
+                    className="text-white"
+                  />
                 )}
               </button>
             </div>
@@ -873,53 +955,65 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
         )}
 
         {/* DÉCONNEXION */}
-
         <div className="mb-2 mt-7">
-          <p className="mb-[11px] text-lg font-black">Compte</p>
+          <p className="mb-[11px] text-lg font-black text-slate-900">
+            Compte
+          </p>
 
           <button
             type="button"
             disabled={loggingOut}
             onClick={confirmLogout}
-            className={`flex min-h-[74px] w-full items-center rounded-[18px] border border-red-200 bg-white px-3.5 text-left shadow-[0_3px_8px_rgba(127,29,29,0.06)] transition hover:bg-red-50 active:scale-[0.99] dark:border-red-900 dark:bg-slate-900 dark:shadow-none dark:hover:bg-red-500/10 ${
+            className={`flex min-h-[74px] w-full items-center rounded-[18px] border border-red-200 bg-white px-3.5 text-left shadow-[0_3px_8px_rgba(127,29,29,0.06)] transition hover:bg-red-50 active:scale-[0.99] ${
               loggingOut ? "opacity-55" : ""
             }`}
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-[15px] bg-red-50 dark:bg-red-500/10">
+            <span className="flex h-12 w-12 items-center justify-center rounded-[15px] bg-red-50">
               {loggingOut ? (
-                <Loader2 size={22} className="animate-spin text-red-600" />
+                <Loader2
+                  size={22}
+                  className="animate-spin text-red-600"
+                />
               ) : (
-                <LogOut size={22} strokeWidth={2.2} className="text-red-600" />
+                <LogOut
+                  size={22}
+                  strokeWidth={2.2}
+                  className="text-red-600"
+                />
               )}
             </span>
 
             <span className="ml-3 flex-1">
-              <span className="block text-[15px] font-black text-red-700 dark:text-red-400">
-                {loggingOut ? "Déconnexion..." : "Se déconnecter"}
+              <span className="block text-[15px] font-black text-red-700">
+                {loggingOut
+                  ? "Déconnexion..."
+                  : "Se déconnecter"}
               </span>
 
-              <span className="mt-[3px] block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="mt-[3px] block text-[11px] text-slate-500">
                 Quitter votre espace commerçant
               </span>
             </span>
 
             {!loggingOut && (
-              <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-red-50 dark:bg-red-500/10">
-                <ChevronRight size={20} strokeWidth={2} className="text-red-600" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-red-50">
+                <ChevronRight
+                  size={20}
+                  strokeWidth={2}
+                  className="text-red-600"
+                />
               </span>
             )}
           </button>
         </div>
 
         {/* VERSION */}
-
         <p className="mb-1 mt-[18px] text-center text-[10px] text-slate-400">
           Marchiva • Version 1.0.0
         </p>
       </div>
 
       {/* FENÊTRE DE CONFIRMATION */}
-
       {dialog && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center"
@@ -929,22 +1023,28 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900"
+            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl"
           >
-            <h3 className="text-lg font-black">{dialog.title}</h3>
+            <h3 className="text-lg font-black text-slate-900">
+              {dialog.title}
+            </h3>
 
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
               {dialog.message}
             </p>
 
             <div
-              className={`mt-6 grid gap-3 ${dialog.cancelLabel ? "grid-cols-2" : "grid-cols-1"}`}
+              className={`mt-6 grid gap-3 ${
+                dialog.cancelLabel
+                  ? "grid-cols-2"
+                  : "grid-cols-1"
+              }`}
             >
               {dialog.cancelLabel && (
                 <button
                   type="button"
                   onClick={() => setDialog(null)}
-                  className="rounded-2xl border border-slate-200 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="rounded-2xl border border-slate-200 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
                 >
                   {dialog.cancelLabel}
                 </button>
@@ -971,28 +1071,38 @@ export default function MerchantProfileView({ onLoggedOut }: MerchantProfileView
       )}
 
       {/* MESSAGE TEMPORAIRE */}
-
       {toast && (
         <div
           role="status"
           className="fixed left-1/2 top-5 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
         >
           <div
-            className={`flex items-start gap-3 rounded-2xl border bg-white px-4 py-3 shadow-xl dark:bg-slate-900 ${
+            className={`flex items-start gap-3 rounded-2xl border bg-white px-4 py-3 shadow-xl ${
               toast.type === "success"
-                ? "border-emerald-200 dark:border-emerald-900"
-                : "border-red-200 dark:border-red-900"
+                ? "border-emerald-200"
+                : "border-red-200"
             }`}
           >
             {toast.type === "success" ? (
-              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-500" />
+              <CheckCircle2
+                size={20}
+                className="mt-0.5 shrink-0 text-emerald-500"
+              />
             ) : (
-              <X size={20} className="mt-0.5 shrink-0 text-red-500" />
+              <X
+                size={20}
+                className="mt-0.5 shrink-0 text-red-500"
+              />
             )}
 
             <div>
-              <p className="text-sm font-extrabold">{toast.title}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{toast.message}</p>
+              <p className="text-sm font-extrabold text-slate-900">
+                {toast.title}
+              </p>
+
+              <p className="text-xs text-slate-500">
+                {toast.message}
+              </p>
             </div>
           </div>
         </div>

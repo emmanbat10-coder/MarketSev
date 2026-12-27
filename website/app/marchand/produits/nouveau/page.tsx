@@ -304,7 +304,7 @@ export default function NouveauProduitPage() {
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <Link
-              href="/marchand/produits"
+              href="/profil"
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -616,7 +616,7 @@ export default function NouveauProduitPage() {
             {/* ACTIONS */}
             <div className="flex flex-col-reverse gap-3 pb-10 sm:flex-row sm:justify-end">
               <Link
-                href="/marchand/produits"
+                href="/profil"
                 className="flex items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-100"
               >
                 Annuler

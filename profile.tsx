@@ -1,8 +1,4 @@
-import React, {
-  useEffect,
-  useState,
-} from "react";
-
+import React, { useEffect, useState } from "react";
 
 import {
   View,
@@ -13,13 +9,10 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Platform,
 } from "react-native";
 
-
-import {
-  useRouter,
-} from "expo-router";
-
+import { useRouter } from "expo-router";
 
 import {
   Store,
@@ -36,1873 +29,684 @@ import {
   CircleHelp,
   MapPin,
   Pencil,
+  ChevronRight,
 } from "lucide-react-native";
 
+import { supabase } from "../lib/supabase";
+/* ---------- Composants visuels (aucune logique) ---------- */
 
-import {
-  supabase,
-} from "./services/supabase";
+type RowProps = {
+  icon: React.ReactNode;
+  label: string;
+  tint: string;
+  onPress: () => void;
+  danger?: boolean;
+  last?: boolean;
+};
 
+function Row({ icon, label, tint, onPress, danger, last }: RowProps) {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.6}
+      onPress={onPress}
+      style={[styles.row, !last && styles.rowDivider]}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: tint }]}>{icon}</View>
+      <Text style={[styles.rowText, danger && styles.rowTextDanger]}>
+        {label}
+      </Text>
+      {!danger && <ChevronRight size={20} color="#CBD5E1" />}
+    </TouchableOpacity>
+  );
+}
 
-
-
-
-export default function Profile(){
-
-
-
+export default function Profile() {
   const router = useRouter();
 
+  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [store, setStore] = useState<any>(null);
+  const [productsCount, setProductsCount] = useState(0);
 
-
-  const [loading,setLoading] = useState(true);
-
-
-
-  const [session,setSession] = useState<any>(null);
-
-
-
-  const [profile,setProfile] = useState<any>(null);
-
-
-
-  const [store,setStore] = useState<any>(null);
-
-
-
-  const [productsCount,setProductsCount] = useState(0);
-
-
-
-
-  useEffect(()=>{
-
-
+  useEffect(() => {
     loadData();
-
-
 
     const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      loadData();
+    });
 
-      data:{subscription},
-
-    } = supabase.auth.onAuthStateChange(
-  (_event, newSession) => {
-    setSession(newSession);
-    loadData();
-  }
-);
-
-
-
-    return()=>{
-
-
+    return () => {
       subscription.unsubscribe();
-
-
     };
+  }, []);
 
-
-  },[]);
-
-
-
-
-
-
-
-  async function loadData(){
-
-
-    try{
-
-
+  async function loadData() {
+    try {
       setLoading(true);
 
-
-
-
       const {
-
-        data:{session},
-
+        data: { session },
       } = await supabase.auth.getSession();
-
-
-
 
       setSession(session);
 
-
-
-
-
-      if(!session){
-
-
+      if (!session) {
         setProfile(null);
-
         setStore(null);
-
         setProductsCount(0);
-
-
         return;
-
       }
 
-
-
-
-
-
-
-      const {
-
-        data:profileData,
-
-        error:profileError,
-
-      } = await supabase
-
+      const { data: profileData, error: profileError } = await supabase
         .from("profiles")
-
         .select("*")
-
-        .eq(
-
-          "id",
-
-          session.user.id
-
-        )
-
+        .eq("id", session.user.id)
         .maybeSingle();
 
-
-
-
-
-      if(profileError){
-
-
-        console.log(
-
-          "Erreur profil :",
-
-          profileError
-
-        );
-
-
+      if (profileError) {
+        console.log("Erreur profil :", profileError);
       }
-
-
-
 
       setProfile(profileData);
 
-
-
-
-
-
-
-      const {
-
-        data:storeData,
-
-        error:storeError,
-
-      } = await supabase
-
+      const { data: storeData, error: storeError } = await supabase
         .from("stores")
-
         .select("*")
-
-        .eq(
-
-          "user_id",
-
-          session.user.id
-
-        )
-
+        .eq("user_id", session.user.id)
         .maybeSingle();
 
-
-
-
-
-      if(storeError){
-
-
-        console.log(
-
-          "Erreur boutique :",
-
-          storeError
-
-        );
-
-
+      if (storeError) {
+        console.log("Erreur boutique :", storeError);
       }
-
-
-
 
       setStore(storeData);
 
-
-
-
-
-
-
-
-      const {
-
-        count,
-
-      } = await supabase
-
+      const { count } = await supabase
         .from("products")
-
-        .select(
-
-          "*",
-
-          {
-
-            count:"exact",
-
-            head:true,
-
-          }
-
-        )
-
-        .eq(
-
-          "merchant_id",
-
-          session.user.id
-
-        );
-
-
-
-
+        .select("*", { count: "exact", head: true })
+        .eq("merchant_id", session.user.id);
 
       setProductsCount(count || 0);
-
-
-
-
-    }
-
-    catch(error){
-
-
-      console.log(
-
-        "Erreur chargement :",
-
-        error
-
-      );
-
-
-    }
-
-    finally{
-
-
+    } catch (error) {
+      console.log("Erreur chargement :", error);
+    } finally {
       setLoading(false);
-
-
     }
-
-
   }
 
+  /* ---------- Chargement ---------- */
 
-
-
-  if(loading){
-
-
-    return(
-
+  if (loading) {
+    return (
       <View style={styles.loadingContainer}>
-
-
-        <ActivityIndicator
-
-          size="large"
-
-          color="#22C55E"
-
-        />
-
-
+        <ActivityIndicator size="large" color="#22C55E" />
       </View>
-
     );
-
-
   }
 
+  /* ---------- Visiteur non connecté ---------- */
 
-
-
-
-
-  if(!session){
-
-
-    return(
-
+  if (!session) {
+    return (
       <ScrollView
-
-        contentContainerStyle={styles.container}
-
+        contentContainerStyle={styles.welcomeContainer}
         showsVerticalScrollIndicator={false}
-
       >
+        <View style={styles.logoWrapper}>
+          <Image
+            source={require("./assets/image/logo.png")}
+            style={styles.logo}
+          />
+        </View>
 
-
-
-        <Image
-
-          source={require("./assets/image/logo.png")}
-          style={styles.logo}
-
-        />
-
-
-
-
-
-        <Text style={styles.title}>
-
-          Bienvenue sur MarketSev
-
-        </Text>
-
-
-
-
+        <Text style={styles.title}>Bienvenue sur MarketSev</Text>
 
         <Text style={styles.subtitle}>
-
           Trouvez facilement les meilleurs produits et boutiques.
-
         </Text>
 
-
-
-
-
-
-
         <TouchableOpacity
-
+          activeOpacity={0.85}
           style={styles.loginButton}
-
-          onPress={()=>router.push("/auth/login")}
-
+          onPress={() => router.push("/auth/login")}
         >
-
-
-
-          <LogIn
-
-            size={22}
-
-            color="#FFFFFF"
-
-          />
-
-
-
-          <Text style={styles.loginText}>
-
-            Se connecter
-
-          </Text>
-
-
-
+          <LogIn size={22} color="#FFFFFF" />
+          <Text style={styles.loginText}>Se connecter</Text>
         </TouchableOpacity>
 
-
-
-
-
-
-
         <TouchableOpacity
-
+          activeOpacity={0.85}
           style={styles.clientButton}
-
-          onPress={()=>router.push("/auth/register")}
-
+          onPress={() => router.push("/auth/register")}
         >
-
-
-
-          <UserPlus
-
-            size={22}
-
-            color="#22C55E"
-
-          />
-
-
-
-          <Text style={styles.clientText}>
-
-            Cr�er un compte client
-
-          </Text>
-
-
-
+          <UserPlus size={22} color="#16A34A" />
+          <Text style={styles.clientText}>Créer un compte client</Text>
         </TouchableOpacity>
-
-
-
-
-
-
 
         <TouchableOpacity
-
+          activeOpacity={0.85}
           style={styles.merchantButton}
-
-          onPress={()=>router.push("/merchant/create-store")}
-
+          onPress={() => router.push("/merchant/create-store")}
         >
-
-
-
-          <Store
-
-            size={22}
-
-            color="#FFFFFF"
-
-          />
-
-
-
-          <Text style={styles.merchantText}>
-
-            Cr�er un compte commer�ant
-
-          </Text>
-
-
-
+          <Store size={22} color="#FFFFFF" />
+          <Text style={styles.merchantText}>Créer un compte commerçant</Text>
         </TouchableOpacity>
-
-
-
-
-
       </ScrollView>
-
     );
-
-
-  }
-  
-
-
-
-
-  if(session && !store){
-
-    return(
-
-      <ScrollView>
-
-        ...
-
-      </ScrollView>
-
-    );
-
   }
 
+  /* ---------- Connecté sans boutique ---------- */
 
-
-
-
-  if(session && !store){
-
-
-    return(
-
+  if (session && !store) {
+    return (
       <ScrollView
-
         contentContainerStyle={styles.container}
-
         showsVerticalScrollIndicator={false}
-
       >
-
-
-
-
+        <View style={styles.banner} />
 
         <View style={styles.profileCard}>
-
-
           <View style={styles.avatar}>
-
-
-            <User
-
-              size={50}
-
-              color="#22C55E"
-
-            />
-
-
+            <User size={48} color="#16A34A" />
           </View>
-
-
-
-
-
-
 
           <Text style={styles.name}>
-
-
-            {
-
-              profile?.nom ||
-
-              "Utilisateur MarketSev"
-
-            }
-
-
+            {profile?.nom || "Utilisateur MarketSev"}
           </Text>
 
-
-
-
-
-
-
-
-          <Text style={styles.email}>
-
-
-            {
-
-              session.user.email
-
-            }
-
-
-          </Text>
-
-
-
+          <Text style={styles.email}>{session.user.email}</Text>
         </View>
 
+        <Text style={styles.sectionTitle}>Mon compte</Text>
 
-
-
-
-
-
-
-
-        <Text style={styles.sectionTitle}>
-
-          Mon compte
-
-        </Text>
-
-
-
-
-
-
-
-        <TouchableOpacity
-
-          style={styles.menuItem}
-
-          onPress={()=>router.push("/merchant/create-store")}
-
-        >
-
-
-
-          <Store
-
-            size={24}
-
-            color="#22C55E"
-
+        <View style={styles.group}>
+          <Row
+            icon={<Store size={22} color="#16A34A" />}
+            tint="#DCFCE7"
+            label="Créer ma boutique"
+            onPress={() => router.push("/merchant/create-store")}
           />
-
-
-
-          <Text style={styles.menuText}>
-
-            Cr�er ma boutique
-
-          </Text>
-
-
-
-        </TouchableOpacity>
-
-
-
-
-
-
-
-        <TouchableOpacity
-
-          style={styles.menuItem}
-
-          onPress={()=>router.push("/profile/edit")}
-
-        >
-
-
-
-          <Pencil
-
-            size={24}
-
-            color="#208AEF"
-
+          <Row
+            icon={<Pencil size={22} color="#208AEF" />}
+            tint="#DBEAFE"
+            label="Modifier mon profil"
+            onPress={() => router.push("/profile/edit")}
+            last
           />
+        </View>
 
+        <Text style={styles.sectionTitle}>Paramètres</Text>
 
-
-          <Text style={styles.menuText}>
-
-            Modifier mon profil
-
-          </Text>
-
-
-
-        </TouchableOpacity>
-
-
-
-
-
-
-
-
-        <Text style={styles.sectionTitle}>
-
-          Param�tres
-
-        </Text>
-
-
-
-
-
-
-
-        <TouchableOpacity
-
-          style={styles.menuItem}
-
-          onPress={()=>router.push("/settings")}
-
-        >
-
-
-
-          <Settings
-
-            size={24}
-
-            color="#64748B"
-
+        <View style={styles.group}>
+          <Row
+            icon={<Settings size={22} color="#64748B" />}
+            tint="#F1F5F9"
+            label="Paramètres"
+            onPress={() => router.push("/settings")}
           />
+          <Row
+            icon={<LogOut size={22} color="#EF4444" />}
+            tint="#FEE2E2"
+            label="Déconnexion"
+            danger
+            last
+            onPress={async () => {
+              await supabase.auth.signOut();
 
-
-
-          <Text style={styles.menuText}>
-
-            Param�tres
-
-          </Text>
-
-
-
-        </TouchableOpacity>
-
-
-
-
-
-
-
-
-        <TouchableOpacity
-
-          style={[
-
-            styles.menuItem,
-
-            styles.logout
-
-          ]}
-
-          onPress={async()=>{
-
-
-            await supabase.auth.signOut();
-
-
-            setSession(null);
-
-            setProfile(null);
-
-            setStore(null);
-
-
-          }}
-
-        >
-
-
-
-          <LogOut
-
-            size={24}
-
-            color="#EF4444"
-
+              setSession(null);
+              setProfile(null);
+              setStore(null);
+            }}
           />
+        </View>
 
-
-
-          <Text style={styles.logoutText}>
-
-            D�connexion
-
-          </Text>
-
-
-
-        </TouchableOpacity>
-
-
-
-
-
-
+        <View style={{ height: 40 }} />
       </ScrollView>
-
     );
-
-
   }
-  
 
+  /* ---------- Commerçant avec boutique ---------- */
 
-
-
-  return(
-
+  return (
     <ScrollView
-
       contentContainerStyle={styles.container}
-
       showsVerticalScrollIndicator={false}
-
     >
+      <View style={styles.banner} />
 
+      <View style={styles.profileCard}>
+        {store?.image ? (
+          <Image source={{ uri: store.image }} style={styles.avatarImage} />
+        ) : (
+          <View style={styles.avatar}>
+            <User size={48} color="#16A34A" />
+          </View>
+        )}
 
-
-
-
-
-      <View style={styles.profileHeader}>
-
-
-        {
-
-          store?.image ?
-
-          (
-
-            <Image
-
-              source={{
-
-                uri:store.image
-
-              }}
-
-              style={styles.avatarImage}
-
-            />
-
-          )
-
-          :
-
-          (
-
-            <View style={styles.avatar}>
-
-
-              <User
-
-                size={50}
-
-                color="#22C55E"
-
-              />
-
-
-            </View>
-
-          )
-
-
-        }
-
-
-
-
-
-
-
-        <Text style={styles.name}>
-
-
-          {
-
-            store?.nom_boutique ||
-
-            "Ma boutique"
-
-          }
-
-
-        </Text>
-
-
-
-
-
-
-
+        <Text style={styles.name}>{store?.nom_boutique || "Ma boutique"}</Text>
 
         <View style={styles.locationRow}>
-
-
-          <MapPin
-
-            size={17}
-
-            color="#64748B"
-
-          />
-
-
-
-          <Text style={styles.location}>
-
-
-            {
-
-              store?.ville ||
-
-              "RDC"
-
-            }
-
-
-          </Text>
-
-
-
+          <MapPin size={16} color="#64748B" />
+          <Text style={styles.location}>{store?.ville || "RDC"}</Text>
         </View>
-
-
-
-
-
-
-
 
         <TouchableOpacity
-
+          activeOpacity={0.8}
           style={styles.editButton}
-
-          onPress={()=>router.push("/profile/edit")}
-
+          onPress={() => router.push("/profile/edit")}
         >
-
-
-
-          <Pencil
-
-            size={18}
-
-            color="#22C55E"
-
-          />
-
-
-
-          <Text style={styles.editText}>
-
-            Modifier le profil
-
-          </Text>
-
-
-
+          <Pencil size={16} color="#16A34A" />
+          <Text style={styles.editText}>Modifier le profil</Text>
         </TouchableOpacity>
-
-
-
-
-
       </View>
 
+      <Text style={styles.sectionTitle}>Tableau de bord</Text>
 
-
-
-
-
-
-
-
-      <View style={styles.card}>
-
-
-        <Text style={styles.sectionTitle}>
-
-          Tableau de bord
-
-        </Text>
-
-
-
-
-
-
-
-        <View style={styles.stats}>
-
-
-          <View style={styles.statBox}>
-
-
-            <Package
-
-              size={24}
-
-              color="#22C55E"
-
-            />
-
-
-
-            <Text style={styles.number}>
-
-              {productsCount}
-
-            </Text>
-
-
-
-            <Text style={styles.label}>
-
-              Produits
-
-            </Text>
-
-
-
+      <View style={styles.stats}>
+        <View style={styles.statBox}>
+          <View style={[styles.statIcon, { backgroundColor: "#DCFCE7" }]}>
+            <Package size={22} color="#16A34A" />
           </View>
-
-
-
-
-
-
-
-          <View style={styles.statBox}>
-
-
-            <Heart
-
-              size={24}
-
-              color="#EF4444"
-
-            />
-
-
-
-            <Text style={styles.number}>
-
-              0
-
-            </Text>
-
-
-
-            <Text style={styles.label}>
-
-              Favoris
-
-            </Text>
-
-
-
-          </View>
-
-
-
-
-
+          <Text style={styles.number}>{productsCount}</Text>
+          <Text style={styles.label}>Produits</Text>
         </View>
 
-
-
+        <View style={styles.statBox}>
+          <View style={[styles.statIcon, { backgroundColor: "#FEE2E2" }]}>
+            <Heart size={22} color="#EF4444" />
+          </View>
+          <Text style={styles.number}>0</Text>
+          <Text style={styles.label}>Favoris</Text>
+        </View>
       </View>
 
+      <Text style={styles.sectionTitle}>Gestion boutique</Text>
 
-
-
-      <Text style={styles.sectionTitle}>
-
-        Gestion boutique
-
-      </Text>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/merchant/add-product")}
-
-      >
-
-
-
-        <PackagePlus
-
-          size={24}
-
-          color="#22C55E"
-
+      <View style={styles.group}>
+        <Row
+          icon={<PackagePlus size={22} color="#16A34A" />}
+          tint="#DCFCE7"
+          label="Ajouter un produit"
+          onPress={() => router.push("/merchant/add-product")}
         />
-
-
-
-        <Text style={styles.menuText}>
-
-          Ajouter un produit
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/merchant/products")}
-
-      >
-
-
-
-        <ShoppingBag
-
-          size={24}
-
-          color="#208AEF"
-
+        <Row
+          icon={<ShoppingBag size={22} color="#208AEF" />}
+          tint="#DBEAFE"
+          label="Mes produits"
+          onPress={() => router.push("/merchant/products")}
         />
-
-
-
-        <Text style={styles.menuText}>
-
-          Mes produits
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/store/"+store.id)}
-
-      >
-
-
-
-        <Store
-
-          size={24}
-
-          color="#22C55E"
-
+        <Row
+          icon={<Store size={22} color="#16A34A" />}
+          tint="#DCFCE7"
+          label="Ma boutique"
+          onPress={() => router.push("/store/" + store.id)}
+          last
         />
+      </View>
 
+      <Text style={styles.sectionTitle}>Paramètres</Text>
 
-
-        <Text style={styles.menuText}>
-
-          Ma boutique
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-
-      <Text style={styles.sectionTitle}>
-
-        Param�tres
-
-      </Text>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/settings")}
-
-      >
-
-
-
-        <Settings
-
-          size={24}
-
-          color="#64748B"
-
+      <View style={styles.group}>
+        <Row
+          icon={<Settings size={22} color="#64748B" />}
+          tint="#F1F5F9"
+          label="Paramètres"
+          onPress={() => router.push("/settings")}
         />
-
-
-
-        <Text style={styles.menuText}>
-
-          Param�tres
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/language")}
-
-      >
-
-
-
-        <Globe
-
-          size={24}
-
-          color="#208AEF"
-
+        <Row
+          icon={<Globe size={22} color="#208AEF" />}
+          tint="#DBEAFE"
+          label="Langue"
+          onPress={() => router.push("/language")}
         />
-
-
-
-        <Text style={styles.menuText}>
-
-          Langue
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={styles.menuItem}
-
-        onPress={()=>router.push("/help")}
-
-      >
-
-
-
-        <CircleHelp
-
-          size={24}
-
-          color="#F59E0B"
-
+        <Row
+          icon={<CircleHelp size={22} color="#F59E0B" />}
+          tint="#FEF3C7"
+          label="Aide et assistance"
+          onPress={() => router.push("/help")}
         />
+        <Row
+          icon={<LogOut size={22} color="#EF4444" />}
+          tint="#FEE2E2"
+          label="Déconnexion"
+          danger
+          last
+          onPress={async () => {
+            const { error } = await supabase.auth.signOut();
 
+            if (error) {
+              Alert.alert("Erreur", "Déconnexion impossible.");
+              return;
+            }
 
-
-        <Text style={styles.menuText}>
-
-          Aide et assistance
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-
-      <TouchableOpacity
-
-        style={[
-
-          styles.menuItem,
-
-          styles.logout
-
-        ]}
-
-        onPress={async()=>{
-
-
-          const {
-
-            error
-
-          } = await supabase.auth.signOut();
-
-
-
-
-
-          if(error){
-
-
-            Alert.alert(
-
-              "Erreur",
-
-              "D�connexion impossible."
-
-            );
-
-
-            return;
-
-          }
-
-
-
-
-
-
-          setSession(null);
-
-          setProfile(null);
-
-          setStore(null);
-
-          setProductsCount(0);
-
-
-
-        }}
-
-      >
-
-
-
-        <LogOut
-
-          size={24}
-
-          color="#EF4444"
-
+            setSession(null);
+            setProfile(null);
+            setStore(null);
+            setProductsCount(0);
+          }}
         />
+      </View>
 
-
-
-        <Text style={styles.logoutText}>
-
-          D�connexion
-
-        </Text>
-
-
-
-      </TouchableOpacity>
-
-
-
-
-
-
-
-      <View style={{height:40}} />
-
-
-
-
-
+      <View style={{ height: 40 }} />
     </ScrollView>
-
   );
-
-
 }
 
+const shadow = Platform.select({
+  ios: {
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+  },
+  android: { elevation: 3 },
+  default: {},
+});
+
 const styles = StyleSheet.create({
-
-
-  container:{
-
-    flexGrow:1,
-
-    padding:20,
-
-    backgroundColor:"#F8FAFC",
-
+  /* Conteneurs */
+  container: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    backgroundColor: "#F1F5F9",
   },
 
-
-
-  loadingContainer:{
-
-    flex:1,
-
-    justifyContent:"center",
-
-    alignItems:"center",
-
-    backgroundColor:"#F8FAFC",
-
+  welcomeContainer: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 40,
+    backgroundColor: "#F8FAFC",
   },
 
-
-
-  logo:{
-
-    width:120,
-
-    height:120,
-
-    marginTop:50,
-
-    marginBottom:25,
-
-    alignSelf:"center",
-
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
   },
 
-
-
-  title:{
-
-    fontSize:24,
-
-    fontWeight:"700",
-
-    color:"#0F172A",
-
-    textAlign:"center",
-
+  /* Accueil visiteur */
+  logoWrapper: {
+    alignSelf: "center",
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 28,
+    ...shadow,
   },
 
-
-
-  subtitle:{
-
-    marginTop:10,
-
-    color:"#64748B",
-
-    textAlign:"center",
-
-    fontSize:15,
-
+  logo: {
+    width: 90,
+    height: 90,
+    resizeMode: "contain",
   },
 
-
-
-  loginButton:{
-
-    width:"100%",
-
-    marginTop:35,
-
-    padding:16,
-
-    borderRadius:15,
-
-    backgroundColor:"#208AEF",
-
-    flexDirection:"row",
-
-    justifyContent:"center",
-
-    alignItems:"center",
-
+  title: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: "#0F172A",
+    textAlign: "center",
+    letterSpacing: -0.5,
   },
 
-
-
-  loginText:{
-
-    color:"#FFFFFF",
-
-    fontSize:16,
-
-    fontWeight:"700",
-
-    marginLeft:10,
-
+  subtitle: {
+    marginTop: 10,
+    marginBottom: 12,
+    paddingHorizontal: 10,
+    color: "#64748B",
+    textAlign: "center",
+    fontSize: 15,
+    lineHeight: 22,
   },
 
-
-
-  clientButton:{
-
-    width:"100%",
-
-    marginTop:15,
-
-    padding:16,
-
-    borderRadius:15,
-
-    backgroundColor:"#FFFFFF",
-
-    borderWidth:1,
-
-    borderColor:"#22C55E",
-
-    flexDirection:"row",
-
-    justifyContent:"center",
-
-    alignItems:"center",
-
+  loginButton: {
+    width: "100%",
+    marginTop: 28,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: "#208AEF",
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    ...shadow,
   },
 
-
-
-  clientText:{
-
-    color:"#22C55E",
-
-    fontSize:16,
-
-    fontWeight:"700",
-
-    marginLeft:10,
-
+  loginText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+    marginLeft: 10,
   },
 
-
-
-  merchantButton:{
-
-    width:"100%",
-
-    marginTop:15,
-
-    padding:16,
-
-    borderRadius:15,
-
-    backgroundColor:"#22C55E",
-
-    flexDirection:"row",
-
-    justifyContent:"center",
-
-    alignItems:"center",
-
+  clientButton: {
+    width: "100%",
+    marginTop: 14,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.5,
+    borderColor: "#22C55E",
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
   },
 
-
-
-  merchantText:{
-
-    color:"#FFFFFF",
-
-    fontSize:16,
-
-    fontWeight:"700",
-
-    marginLeft:10,
-
+  clientText: {
+    color: "#16A34A",
+    fontSize: 16,
+    fontWeight: "700",
+    marginLeft: 10,
   },
 
-
-
-  profileCard:{
-
-    width:"100%",
-
-    backgroundColor:"#FFFFFF",
-
-    borderRadius:20,
-
-    padding:25,
-
-    alignItems:"center",
-
+  merchantButton: {
+    width: "100%",
+    marginTop: 14,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: "#22C55E",
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    ...shadow,
   },
 
-
-
-  profileHeader:{
-
-    width:"100%",
-
-    backgroundColor:"#FFFFFF",
-
-    borderRadius:20,
-
-    padding:20,
-
-    alignItems:"center",
-
+  merchantText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+    marginLeft: 10,
   },
 
-
-
-  avatar:{
-
-    width:110,
-
-    height:110,
-
-    borderRadius:55,
-
-    backgroundColor:"#DCFCE7",
-
-    justifyContent:"center",
-
-    alignItems:"center",
-
+  /* En-tête profil */
+  banner: {
+    height: 130,
+    marginHorizontal: -20,
+    backgroundColor: "#22C55E",
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
   },
 
-
-
-  avatarImage:{
-
-    width:110,
-
-    height:110,
-
-    borderRadius:55,
-
+  profileCard: {
+    width: "100%",
+    marginTop: -60,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingBottom: 22,
+    alignItems: "center",
+    ...shadow,
   },
 
-
-
-  name:{
-
-    marginTop:15,
-
-    fontSize:22,
-
-    fontWeight:"700",
-
-    color:"#0F172A",
-
+  avatar: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    marginTop: -52,
+    backgroundColor: "#DCFCE7",
+    borderWidth: 4,
+    borderColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
   },
 
-
-
-  email:{
-
-    marginTop:8,
-
-    color:"#64748B",
-
+  avatarImage: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    marginTop: -52,
+    borderWidth: 4,
+    borderColor: "#FFFFFF",
+    backgroundColor: "#E2E8F0",
   },
 
-
-
-  locationRow:{
-
-    flexDirection:"row",
-
-    alignItems:"center",
-
-    marginTop:8,
-
+  name: {
+    marginTop: 14,
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: -0.3,
+    textAlign: "center",
   },
 
-
-
-  location:{
-
-    marginLeft:5,
-
-    color:"#64748B",
-
+  email: {
+    marginTop: 6,
+    color: "#64748B",
+    fontSize: 14,
   },
 
-
-
-  editButton:{
-
-    marginTop:15,
-
-    paddingHorizontal:18,
-
-    paddingVertical:10,
-
-    borderRadius:20,
-
-    borderWidth:1,
-
-    borderColor:"#22C55E",
-
-    flexDirection:"row",
-
-    alignItems:"center",
-
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: "#F1F5F9",
   },
 
-
-
-  editText:{
-
-    marginLeft:8,
-
-    color:"#22C55E",
-
-    fontWeight:"600",
-
+  location: {
+    marginLeft: 5,
+    color: "#475569",
+    fontSize: 13,
+    fontWeight: "500",
   },
 
-
-
-  card:{
-
-    width:"100%",
-
-    backgroundColor:"#FFFFFF",
-
-    borderRadius:20,
-
-    padding:15,
-
-    marginTop:20,
-
+  editButton: {
+    marginTop: 18,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 22,
+    backgroundColor: "#F0FDF4",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    flexDirection: "row",
+    alignItems: "center",
   },
 
-
-
-  sectionTitle:{
-
-    width:"100%",
-
-    fontSize:20,
-
-    fontWeight:"700",
-
-    color:"#0F172A",
-
-    marginTop:20,
-
-    marginBottom:12,
-
+  editText: {
+    marginLeft: 8,
+    color: "#16A34A",
+    fontWeight: "700",
+    fontSize: 14,
   },
 
-
-
-  stats:{
-
-    flexDirection:"row",
-
-    justifyContent:"space-around",
-
+  /* Sections */
+  sectionTitle: {
+    width: "100%",
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#64748B",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginTop: 26,
+    marginBottom: 10,
+    marginLeft: 4,
   },
 
-
-
-  statBox:{
-
-    width:"40%",
-
-    padding:15,
-
-    borderRadius:15,
-
-    backgroundColor:"#F8FAFC",
-
-    alignItems:"center",
-
+  /* Statistiques */
+  stats: {
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
 
-
-
-  number:{
-
-    fontSize:22,
-
-    fontWeight:"700",
-
-    marginTop:8,
-
-    color:"#0F172A",
-
+  statBox: {
+    width: "48%",
+    paddingVertical: 18,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    ...shadow,
   },
 
-
-
-  label:{
-
-    marginTop:5,
-
-    color:"#64748B",
-
+  statIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
   },
 
-
-
-  menuItem:{
-
-    width:"100%",
-
-    backgroundColor:"#FFFFFF",
-
-    padding:18,
-
-    borderRadius:16,
-
-    flexDirection:"row",
-
-    alignItems:"center",
-
-    marginBottom:12,
-
+  number: {
+    fontSize: 26,
+    fontWeight: "800",
+    marginTop: 10,
+    color: "#0F172A",
   },
 
-
-
-  menuText:{
-
-    marginLeft:15,
-
-    fontSize:16,
-
-    fontWeight:"600",
-
-    color:"#0F172A",
-
+  label: {
+    marginTop: 2,
+    color: "#64748B",
+    fontSize: 13,
+    fontWeight: "500",
   },
 
-
-
-  logout:{
-
-    borderWidth:1,
-
-    borderColor:"#FCA5A5",
-
+  /* Listes de menus */
+  group: {
+    width: "100%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    overflow: "hidden",
+    ...shadow,
   },
 
-
-
-  logoutText:{
-
-    marginLeft:15,
-
-    fontSize:16,
-
-    fontWeight:"600",
-
-    color:"#EF4444",
-
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
 
+  rowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
 
+  rowIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  rowText: {
+    flex: 1,
+    marginLeft: 14,
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#0F172A",
+  },
+
+  rowTextDanger: {
+    color: "#EF4444",
+  },
 });

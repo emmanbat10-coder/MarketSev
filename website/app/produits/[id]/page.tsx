@@ -1,4 +1,5 @@
-﻿"use client";
+﻿
+"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -18,6 +19,9 @@ import {
   Maximize2,
   Loader2,
   CheckCircle2,
+  ShieldCheck,
+  Sparkles,
+  MapPinned,
 } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
@@ -84,7 +88,7 @@ type StoreData = {
 };
 
 // =======================================================
-// TEXTE NORMALISÉ + SIMILARITÉ (logique inchangée)
+// TEXTE NORMALISÉ + SIMILARITÉ
 // =======================================================
 
 function normalizeText(value?: string | null): string {
@@ -122,7 +126,6 @@ function getImportantWords(value?: string | null): string[] {
 
 function wordSimilarity(wordA: string, wordB: string): number {
   if (!wordA || !wordB) return 0;
-
   if (wordA === wordB) return 1;
 
   if (
@@ -137,11 +140,8 @@ function wordSimilarity(wordA: string, wordB: string): number {
   let common = 0;
 
   for (let i = 0; i < minLength; i++) {
-    if (wordA[i] === wordB[i]) {
-      common++;
-    } else {
-      break;
-    }
+    if (wordA[i] === wordB[i]) common++;
+    else break;
   }
 
   const prefixRatio = common / Math.max(wordA.length, wordB.length);
@@ -224,7 +224,7 @@ function descriptionSimilarity(
 }
 
 // =======================================================
-// FORMAT NOMBRE
+// FORMAT NOMBRE + PRIX
 // =======================================================
 
 function formatNumber(value?: number | null): string {
@@ -241,15 +241,9 @@ function formatNumber(value?: number | null): string {
   }).format(Number(value));
 }
 
-// =======================================================
-// CARTE PRODUIT SIMILAIRE
-// (remplace-la par ton ProductCard web si tu en as un)
-// =======================================================
-
-function SimilarProductCard({ item }: { item: Product }) {
-  const router = useRouter();
-
+function getPriceValues(item: Pick<Product, "prix" | "prix_cdf">) {
   const usd = Number(item.prix) > 0 ? Number(item.prix) : null;
+
   const cdf =
     item.prix_cdf !== undefined &&
     item.prix_cdf !== null &&
@@ -257,46 +251,76 @@ function SimilarProductCard({ item }: { item: Product }) {
       ? Number(item.prix_cdf)
       : null;
 
+  return { usd, cdf };
+}
+
+function formatPriceText(usd: number | null, cdf: number | null): string {
+  if (usd !== null && cdf !== null) {
+    return `${formatNumber(usd)} $ • ${formatNumber(cdf)} FC`;
+  }
+
+  if (usd !== null) return `${formatNumber(usd)} $`;
+  if (cdf !== null) return `${formatNumber(cdf)} FC`;
+
+  return "";
+}
+
+// =======================================================
+// CARTE PRODUIT SIMILAIRE
+// =======================================================
+
+function SimilarProductCard({ item }: { item: Product }) {
+  const router = useRouter();
+  const { usd, cdf } = getPriceValues(item);
+
   return (
     <button
       type="button"
       onClick={() => router.push(`/product/${item.id}`)}
-      className="group w-44 shrink-0 snap-start overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:w-52"
+      className="group w-[190px] shrink-0 snap-start overflow-hidden rounded-[25px] bg-white text-left shadow-[0_5px_24px_rgba(30,64,90,0.055)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_35px_rgba(30,64,90,0.11)] sm:w-[220px]"
     >
-      <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100 dark:bg-slate-800">
+      <div className="relative aspect-[1/1.08] overflow-hidden bg-[#F4F8F6]">
         {item.image1 ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={item.image1}
             alt={item.nom}
             loading="lazy"
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
           />
         ) : (
-          <Package size={32} className="text-slate-400" />
+          <div className="flex h-full items-center justify-center">
+            <Package
+              size={38}
+              strokeWidth={1.3}
+              className="text-slate-300"
+            />
+          </div>
         )}
 
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-[10px] font-bold tracking-wide text-[#16834A] shadow-sm backdrop-blur">
+          Marchiva
+        </span>
+
         {!item.disponible && (
-          <span className="absolute left-2 top-2 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute bottom-3 left-3 rounded-full bg-slate-900/75 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur">
             Indisponible
           </span>
         )}
       </div>
 
-      <div className="p-3">
-        <h4 className="line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-snug text-slate-900 dark:text-slate-100">
+      <div className="p-4">
+        <h4 className="line-clamp-2 min-h-[40px] text-[13px] font-bold leading-5 text-[#243449]">
           {item.nom}
         </h4>
 
-        <p className="mt-1 text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
-          {usd !== null && `${formatNumber(usd)} $`}
-          {usd !== null && cdf !== null && " • "}
-          {cdf !== null && `${formatNumber(cdf)} FC`}
+        <p className="mt-2 text-[15px] font-extrabold tracking-tight text-[#16834A]">
+          {formatPriceText(usd, cdf)}
         </p>
 
         {(item.shop_name || item.city) && (
-          <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-            <MapPin size={11} className="shrink-0" />
+          <p className="mt-2.5 flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-400">
+            <MapPin size={12} className="shrink-0 text-[#22C55E]" />
             <span className="truncate">
               {[item.shop_name, item.city].filter(Boolean).join(" · ")}
             </span>
@@ -319,10 +343,6 @@ export default function ProductDetailsPage() {
     ? params.id[0]
     : (params?.id as string | undefined);
 
-  // =====================================================
-  // ÉTATS
-  // =====================================================
-
   const [product, setProduct] = useState<Product | null>(null);
   const [store, setStore] = useState<StoreData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -332,16 +352,15 @@ export default function ProductDetailsPage() {
   const [imageError, setImageError] = useState(false);
   const [showFullDescription, setShowFullDescription] = useState(false);
 
-  // FAVORIS
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
 
-  // MESSAGE TEMPORAIRE (remplace Alert.alert)
   const [toast, setToast] = useState<{
     title: string;
     message: string;
     type: "success" | "error";
   } | null>(null);
+
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
@@ -360,7 +379,7 @@ export default function ProductDetailsPage() {
   }, []);
 
   // =====================================================
-  // ZOOM (pincer, glisser, molette, boutons)
+  // ZOOM
   // =====================================================
 
   const [zoom, setZoom] = useState(1);
@@ -392,7 +411,6 @@ export default function ProductDetailsPage() {
 
   function openImageZoom() {
     if (!product?.image1) return;
-
     resetZoom();
     setImageModalVisible(true);
   }
@@ -480,7 +498,6 @@ export default function ProductDetailsPage() {
     applyScale(currentScale.current > 1 ? 1 : 2.5);
   };
 
-  // Fermer avec Échap + bloquer le scroll de la page
   useEffect(() => {
     if (!imageModalVisible) return;
 
@@ -504,20 +521,16 @@ export default function ProductDetailsPage() {
   // =====================================================
 
   useEffect(() => {
-    if (id) {
-      loadProduct();
-    }
+    if (id) loadProduct();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // =====================================================
-  // CHARGEMENT DU FAVORI
+  // FAVORIS
   // =====================================================
 
   useEffect(() => {
-    if (product?.id) {
-      loadFavoriteStatus(String(product.id));
-    }
+    if (product?.id) loadFavoriteStatus(String(product.id));
   }, [product?.id]);
 
   function loadFavoriteStatus(productId: string) {
@@ -531,22 +544,18 @@ export default function ProductDetailsPage() {
 
       const favorites: FavoriteItem[] = JSON.parse(storedFavorites);
 
-      const exists = favorites.some(
-        (favorite) =>
-          favorite.type === "product" &&
-          String(favorite.id) === String(productId)
+      setIsFavorite(
+        favorites.some(
+          (favorite) =>
+            favorite.type === "product" &&
+            String(favorite.id) === String(productId)
+        )
       );
-
-      setIsFavorite(exists);
     } catch (error) {
       console.log("ERREUR LECTURE FAVORIS :", error);
       setIsFavorite(false);
     }
   }
-
-  // =====================================================
-  // AJOUT / RETRAIT FAVORI
-  // =====================================================
 
   function toggleProductFavorite() {
     if (!product || favoriteLoading) return;
@@ -555,7 +564,6 @@ export default function ProductDetailsPage() {
       setFavoriteLoading(true);
 
       const storedFavorites = localStorage.getItem(FAVORITES_KEY);
-
       const favorites: FavoriteItem[] = storedFavorites
         ? JSON.parse(storedFavorites)
         : [];
@@ -596,18 +604,14 @@ export default function ProductDetailsPage() {
       showToast("Favoris", "Produit ajouté à vos favoris.");
     } catch (error) {
       console.log("ERREUR FAVORIS :", error);
-      showToast(
-        "Erreur",
-        "Impossible de modifier vos favoris pour le moment.",
-        "error"
-      );
+      showToast("Erreur", "Impossible de modifier vos favoris pour le moment.", "error");
     } finally {
       setFavoriteLoading(false);
     }
   }
 
   // =====================================================
-  // CHARGER PRODUIT
+  // CHARGER PRODUIT ET BOUTIQUE
   // =====================================================
 
   async function loadProduct() {
@@ -642,13 +646,10 @@ export default function ProductDetailsPage() {
 
       setProduct(productData);
 
-      // BOUTIQUE
-
       if (productData.store_id !== undefined && productData.store_id !== null) {
         const { data: storeData, error: storeError } = await supabase
           .from("stores")
-          .select(
-            `
+          .select(`
             id,
             nom_boutique,
             image,
@@ -658,8 +659,7 @@ export default function ProductDetailsPage() {
             avenue,
             numero_magasin,
             whatsapp
-          `
-          )
+          `)
           .eq("id", productData.store_id)
           .maybeSingle();
 
@@ -667,9 +667,7 @@ export default function ProductDetailsPage() {
           console.log("ERREUR BOUTIQUE :", storeError);
         }
 
-        if (!storeError && storeData) {
-          setStore(storeData);
-        }
+        if (!storeError && storeData) setStore(storeData);
       }
 
       await loadSimilarProducts(productData);
@@ -700,7 +698,6 @@ export default function ProductDetailsPage() {
           if (typeof item === "object" && item !== null) {
             return String(item.store_id);
           }
-
           return String(item);
         })
         .filter((value: string) => value !== "undefined" && value !== "null");
@@ -729,8 +726,7 @@ export default function ProductDetailsPage() {
 
       const { data, error } = await supabase
         .from("products")
-        .select(
-          `
+        .select(`
           id,
           nom,
           prix,
@@ -751,8 +747,7 @@ export default function ProductDetailsPage() {
           whatsapp,
           store_id,
           status
-        `
-        )
+        `)
         .in("store_id", activeStoreIds)
         .eq("status", "active")
         .eq("disponible", true)
@@ -777,12 +772,10 @@ export default function ProductDetailsPage() {
 
       const scoredProducts = products.map((item: Product) => {
         const nameScore = nameSimilarity(currentProduct.nom, item.nom);
-
         const categoryScore = categorySimilarity(
           currentProduct.categorie,
           item.categorie
         );
-
         const descriptionScore = descriptionSimilarity(
           currentProduct.description,
           item.description
@@ -790,27 +783,16 @@ export default function ProductDetailsPage() {
 
         let score = 0;
 
-        if (nameScore >= 0.9) {
-          score += 60;
-        } else if (nameScore >= 0.7) {
-          score += 45;
-        } else if (nameScore >= 0.5) {
-          score += 30;
-        }
+        if (nameScore >= 0.9) score += 60;
+        else if (nameScore >= 0.7) score += 45;
+        else if (nameScore >= 0.5) score += 30;
 
-        if (descriptionScore >= 0.8) {
-          score += 35;
-        } else if (descriptionScore >= 0.6) {
-          score += 25;
-        } else if (descriptionScore >= 0.4) {
-          score += 15;
-        }
+        if (descriptionScore >= 0.8) score += 35;
+        else if (descriptionScore >= 0.6) score += 25;
+        else if (descriptionScore >= 0.4) score += 15;
 
-        if (categoryScore >= 0.9) {
-          score += 15;
-        } else if (categoryScore >= 0.7) {
-          score += 10;
-        }
+        if (categoryScore >= 0.9) score += 15;
+        else if (categoryScore >= 0.7) score += 10;
 
         const hasStrongName = nameScore >= 0.5;
         const hasStrongDescription = descriptionScore >= 0.4;
@@ -820,21 +802,10 @@ export default function ProductDetailsPage() {
           score = 0;
         }
 
-        if (!hasStrongName && !hasStrongDescription) {
-          score = 0;
-        }
-
-        if (nameScore >= 0.8) {
-          score += 25;
-        }
-
-        if (nameScore >= 0.5 && categoryScore >= 0.9) {
-          score += 20;
-        }
-
-        if (nameScore >= 0.5 && descriptionScore >= 0.4) {
-          score += 20;
-        }
+        if (!hasStrongName && !hasStrongDescription) score = 0;
+        if (nameScore >= 0.8) score += 25;
+        if (nameScore >= 0.5 && categoryScore >= 0.9) score += 20;
+        if (nameScore >= 0.5 && descriptionScore >= 0.4) score += 20;
 
         return {
           product: item,
@@ -859,18 +830,13 @@ export default function ProductDetailsPage() {
 
       const sortedProducts = filteredProducts
         .sort((a, b) => {
-          if (b.nameScore !== a.nameScore) {
-            return b.nameScore - a.nameScore;
-          }
-
+          if (b.nameScore !== a.nameScore) return b.nameScore - a.nameScore;
           if (b.descriptionScore !== a.descriptionScore) {
             return b.descriptionScore - a.descriptionScore;
           }
-
           if (b.categoryScore !== a.categoryScore) {
             return b.categoryScore - a.categoryScore;
           }
-
           return b.score - a.score;
         })
         .slice(0, 10)
@@ -889,92 +855,50 @@ export default function ProductDetailsPage() {
   // PRIX
   // =====================================================
 
-  function getPrices() {
-    if (!product) return { usd: null, cdf: null };
-
-    const usd = Number(product.prix) > 0 ? Number(product.prix) : null;
-
-    const cdf =
-      product.prix_cdf !== undefined &&
-      product.prix_cdf !== null &&
-      Number(product.prix_cdf) > 0
-        ? Number(product.prix_cdf)
-        : null;
-
-    return { usd, cdf };
-  }
-
   function renderPrice() {
-    const { usd, cdf } = getPrices();
+    if (!product) return null;
+
+    const { usd, cdf } = getPriceValues(product);
 
     if (usd !== null && cdf !== null) {
       return (
-        <div className="mt-4 flex flex-wrap items-baseline gap-x-2">
-          <span className="text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-4xl font-black tracking-tight text-[#16834A] sm:text-5xl">
             {formatNumber(usd)}
           </span>
-          <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            $
-          </span>
-          <span className="mx-1 font-black text-slate-300 dark:text-slate-600">
-            •
-          </span>
-          <span className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">
+          <span className="text-xl font-extrabold text-[#16834A]">$</span>
+          <span className="mx-1 font-bold text-[#C2D4C8]">•</span>
+          <span className="text-2xl font-extrabold text-[#304257]">
             {formatNumber(cdf)}
           </span>
-          <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">
-            FC
-          </span>
+          <span className="text-base font-bold text-[#718094]">FC</span>
         </div>
       );
     }
 
     if (usd !== null) {
       return (
-        <div className="mt-4 flex items-baseline gap-1.5">
-          <span className="text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+        <div className="mt-5 flex items-baseline gap-2">
+          <span className="text-4xl font-black tracking-tight text-[#16834A] sm:text-5xl">
             {formatNumber(usd)}
           </span>
-          <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            $
-          </span>
+          <span className="text-xl font-extrabold text-[#16834A]">$</span>
         </div>
       );
     }
 
     if (cdf !== null) {
       return (
-        <div className="mt-4 flex items-baseline gap-1.5">
-          <span className="text-4xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+        <div className="mt-5 flex items-baseline gap-2">
+          <span className="text-4xl font-black tracking-tight text-[#16834A] sm:text-5xl">
             {formatNumber(cdf)}
           </span>
-          <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            FC
-          </span>
+          <span className="text-xl font-extrabold text-[#16834A]">FC</span>
         </div>
       );
     }
 
     return null;
-  }
-
-  // =====================================================
-  // PRIX POUR PARTAGE
-  // =====================================================
-
-  function getSharePrice(): string {
-    if (!product) return "";
-
-    const { usd, cdf } = getPrices();
-
-    if (usd !== null && cdf !== null) {
-      return `${formatNumber(usd)} $ • ${formatNumber(cdf)} FC`;
-    }
-
-    if (usd !== null) return `${formatNumber(usd)} $`;
-    if (cdf !== null) return `${formatNumber(cdf)} FC`;
-
-    return "";
   }
 
   // =====================================================
@@ -1029,9 +953,7 @@ export default function ProductDetailsPage() {
 
     let phone = String(whatsappNumber).replace(/\D/g, "");
 
-    if (phone.startsWith("0")) {
-      phone = "243" + phone.substring(1);
-    }
+    if (phone.startsWith("0")) phone = "243" + phone.substring(1);
 
     if (!phone.startsWith("243") && phone.length <= 9) {
       phone = "243" + phone;
@@ -1076,24 +998,23 @@ export default function ProductDetailsPage() {
     if (!product) return;
 
     try {
-      const storeName =
+      const shareStoreName =
         store?.nom_boutique || product.shop_name || "Boutique Marchiva";
 
+      const { usd, cdf } = getPriceValues(product);
       const address = getShareAddress();
-      const price = getSharePrice();
-
+      const price = formatPriceText(usd, cdf);
       const productUrl = `https://marchivapp.com/produits/${product.id}`;
 
       const message =
         `${product.nom}\n\n` +
         `Prix : ${price}\n\n` +
-        `Boutique : ${storeName}\n\n` +
+        `Boutique : ${shareStoreName}\n\n` +
         `Adresse : ${address}\n\n` +
         `Trouvé sur Marchiva\n\n` +
         `${productUrl}`;
 
       if (typeof navigator !== "undefined" && navigator.share) {
-        // Partage avec l'image du produit quand le navigateur le permet
         if (product.image1) {
           try {
             const response = await fetch(product.image1);
@@ -1111,7 +1032,7 @@ export default function ProductDetailsPage() {
               return;
             }
           } catch {
-            // si l'image ne peut pas être récupérée (CORS...), on partage le texte
+            // Partage du texte si l'image ne peut pas être récupérée.
           }
         }
 
@@ -1123,7 +1044,6 @@ export default function ProductDetailsPage() {
         return;
       }
 
-      // Ordinateur sans partage natif : copie du message
       await navigator.clipboard.writeText(message);
       showToast("Partage", "Lien et informations copiés dans le presse-papiers.");
     } catch (error: any) {
@@ -1157,11 +1077,19 @@ export default function ProductDetailsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-950">
-        <Loader2 size={36} className="animate-spin text-emerald-600" />
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Chargement du produit...
-        </p>
+      <div
+        style={{ colorScheme: "light" }}
+        className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F7F9F8]"
+      >
+        <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#EAF6EE]">
+          <Loader2 size={30} className="animate-spin text-[#22A45B]" />
+        </div>
+        <div className="text-center">
+          <p className="font-extrabold text-[#304257]">Marchiva</p>
+          <p className="mt-1 text-[12px] text-[#8A98A7]">
+            Chargement du produit...
+          </p>
+        </div>
       </div>
     );
   }
@@ -1172,19 +1100,27 @@ export default function ProductDetailsPage() {
 
   if (!product) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-6 text-center dark:bg-slate-950">
-        <div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-slate-100 dark:bg-slate-900">
-          <Package size={44} className="text-slate-400" />
+      <div
+        style={{ colorScheme: "light" }}
+        className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#F7F9F8] px-6 text-center"
+      >
+        <div className="flex h-24 w-24 items-center justify-center rounded-[30px] bg-white shadow-[0_8px_30px_rgba(35,60,50,0.06)]">
+          <Package size={42} className="text-slate-300" />
         </div>
 
-        <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">
-          Produit introuvable
-        </h1>
+        <div>
+          <h1 className="text-2xl font-extrabold text-[#304257]">
+            Produit introuvable
+          </h1>
+          <p className="mt-2 max-w-sm text-[13px] leading-relaxed text-[#82909F]">
+            Ce produit n'est peut-être plus disponible ou le lien est incorrect.
+          </p>
+        </div>
 
         <button
           type="button"
           onClick={() => router.back()}
-          className="rounded-2xl bg-emerald-600 px-8 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-95"
+          className="rounded-full bg-[#22C55E] px-8 py-3.5 text-[13px] font-extrabold text-white shadow-[0_5px_15px_rgba(34,197,94,0.18)] transition hover:bg-[#18A84F] active:scale-95"
         >
           Retour
         </button>
@@ -1197,13 +1133,9 @@ export default function ProductDetailsPage() {
   // =====================================================
 
   const productImage = product.image1 || "";
-
-  const storeName =
-    store?.nom_boutique || product.shop_name || "Boutique Marchiva";
-
+  const storeName = store?.nom_boutique || product.shop_name || "Boutique Marchiva";
   const storeImage = store?.image || "";
   const addressParts = getAddressParts();
-
   const description = product.description || "";
   const isLongDescription = description.length > 220;
 
@@ -1216,49 +1148,49 @@ export default function ProductDetailsPage() {
       <button
         type="button"
         onClick={openWhatsApp}
-        className="flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl bg-green-500 text-sm font-extrabold text-white shadow-lg shadow-green-500/25 transition hover:bg-green-600 active:scale-95"
+        className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-[#22C55E] px-4 text-[13px] font-extrabold text-white shadow-[0_5px_15px_rgba(34,197,94,0.18)] transition hover:bg-[#18A84F] active:scale-[0.98]"
       >
-        <MessageCircle size={20} strokeWidth={2.2} />
+        <MessageCircle size={18} strokeWidth={2.3} />
         WhatsApp
       </button>
 
       <button
         type="button"
         onClick={callMerchant}
-        className="flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-blue-500 bg-white text-sm font-extrabold text-blue-600 transition hover:bg-blue-50 active:scale-95 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-blue-500/10"
+        className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-[#EDF3FA] px-4 text-[13px] font-extrabold text-[#34516D] transition hover:bg-[#E2ECF6] active:scale-[0.98]"
       >
-        <Phone size={19} strokeWidth={2.2} />
+        <Phone size={18} strokeWidth={2.2} />
         Appeler
       </button>
     </>
   );
 
   // =====================================================
-  // INTERFACE
+  // INTERFACE MARCHIVA — DESIGN PREMIUM
   // =====================================================
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-28 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:pb-0">
-      {/* HEADER */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
+    <div
+      style={{ colorScheme: "light" }}
+      className="min-h-screen overflow-x-hidden bg-[#F7F9F8] pb-28 text-[#26364A] lg:pb-12"
+    >
+      {/* EN-TÊTE */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl">
+        <div className="mx-auto flex h-[68px] max-w-6xl items-center gap-3 px-4 sm:px-6">
           <button
             type="button"
             aria-label="Retour"
             onClick={() => router.back()}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 active:scale-95 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4F7F5] text-[#34465B] transition hover:bg-[#EAF6EE] hover:text-[#16834A] active:scale-95"
           >
-            <ArrowLeft size={20} strokeWidth={2.3} />
+            <ArrowLeft size={19} />
           </button>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">
-                Marchiva
-              </span>
-            </div>
-            <p className="truncate text-sm font-bold text-slate-600 dark:text-slate-300">
+            <p className="text-[11px] font-extrabold uppercase tracking-[0.19em] text-[#22A45B]">
+              Marchiva
+            </p>
+            <p className="mt-0.5 truncate text-[13px] font-semibold text-[#35465A]">
               {product.nom}
             </p>
           </div>
@@ -1269,23 +1201,19 @@ export default function ProductDetailsPage() {
             aria-pressed={isFavorite}
             onClick={toggleProductFavorite}
             disabled={favoriteLoading}
-            className={`flex h-11 w-11 items-center justify-center rounded-2xl border transition active:scale-95 ${
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${
               isFavorite
-                ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-500/10"
-                : "border-slate-200 bg-white hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+                ? "bg-[#FFF0F1] text-[#E34E62]"
+                : "bg-[#F4F7F5] text-[#607184] hover:bg-[#FFF0F1] hover:text-[#E34E62]"
             }`}
           >
             {favoriteLoading ? (
-              <Loader2 size={18} className="animate-spin text-red-500" />
+              <Loader2 size={18} className="animate-spin" />
             ) : (
               <Heart
-                size={20}
-                strokeWidth={2.2}
-                className={
-                  isFavorite
-                    ? "fill-red-500 text-red-500"
-                    : "text-slate-700 dark:text-slate-200"
-                }
+                size={19}
+                strokeWidth={2}
+                className={isFavorite ? "fill-current" : ""}
               />
             )}
           </button>
@@ -1294,219 +1222,261 @@ export default function ProductDetailsPage() {
             type="button"
             aria-label="Partager"
             onClick={shareProduct}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 active:scale-95 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4F7F5] text-[#607184] transition hover:bg-[#EAF6EE] hover:text-[#16834A] active:scale-95"
           >
-            <Share2 size={20} strokeWidth={2.2} />
+            <Share2 size={18} />
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:pt-10">
-        <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-          {/* IMAGE PRODUIT */}
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <button
-              type="button"
-              onClick={openImageZoom}
-              disabled={!productImage || imageError}
-              className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              {productImage && !imageError ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={productImage}
-                    alt={product.nom}
-                    onError={() => setImageError(true)}
-                    className="h-full w-full object-contain transition duration-500 group-hover:scale-105"
-                  />
+      <main className="mx-auto max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:pt-9">
+        {/* FIL D'ARIANE */}
+        <div className="mb-6 hidden items-center gap-2 text-[12px] font-medium text-slate-400 sm:flex">
+          <span>Marchiva</span>
+          <ChevronRight size={13} />
+          <span className="text-[#16834A]">Détails du produit</span>
+        </div>
 
-                  <span className="absolute bottom-4 right-4 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white opacity-90 backdrop-blur transition group-hover:opacity-100">
-                    <Maximize2 size={13} />
-                    Agrandir
-                  </span>
-                </>
-              ) : (
-                <div className="flex flex-col items-center gap-3 text-slate-400">
-                  <Package size={56} strokeWidth={1.6} />
-                  <span className="text-sm font-semibold">
-                    Image indisponible
-                  </span>
-                </div>
-              )}
-            </button>
-          </div>
+        <div className="grid items-start gap-7 lg:grid-cols-[1.04fr_0.96fr] lg:gap-12">
+          {/* VISUEL DU PRODUIT */}
+          <section className="lg:sticky lg:top-24">
+            <div className="relative overflow-hidden rounded-[30px] bg-white p-2.5 shadow-[0_8px_35px_rgba(35,60,50,0.055)] sm:rounded-[36px] sm:p-3">
+              <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-[24px] bg-[#F2F7F3] sm:rounded-[29px]">
+                {productImage && !imageError ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={productImage}
+                      alt={product.nom}
+                      onError={() => setImageError(true)}
+                      className="h-full w-full object-contain p-5 transition-transform duration-500 sm:p-9"
+                    />
 
-          {/* INFORMATIONS PRODUIT */}
-          <div className="min-w-0">
-            {product.categorie && (
-              <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.15em] text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
-                {product.categorie}
-              </span>
-            )}
+                    <div className="absolute left-4 top-4 rounded-full bg-white/90 px-3.5 py-2 text-[10px] font-bold text-[#16834A] shadow-sm backdrop-blur-md">
+                      Marchiva · Sélection produit
+                    </div>
 
-            <h1 className="mt-3 text-3xl font-black leading-tight tracking-tight sm:text-4xl">
-              {product.nom}
-            </h1>
-
-            {description && (
-              <div className="mt-3">
-                <p
-                  className={`whitespace-pre-line text-sm leading-relaxed text-slate-600 dark:text-slate-400 sm:text-base ${
-                    showFullDescription ? "" : "line-clamp-5"
-                  }`}
-                >
-                  {description}
-                </p>
-
-                {isLongDescription && (
-                  <button
-                    type="button"
-                    onClick={() => setShowFullDescription((v) => !v)}
-                    className="mt-1 text-sm font-bold text-emerald-600 hover:underline dark:text-emerald-400"
-                  >
-                    {showFullDescription ? "Voir moins" : "Voir plus"}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={openImageZoom}
+                      aria-label="Agrandir l'image"
+                      className="absolute bottom-4 right-4 flex h-11 items-center gap-2 rounded-full bg-white px-4 text-[12px] font-bold text-[#34465B] shadow-[0_4px_18px_rgba(20,40,30,0.10)] transition hover:bg-[#EAF6EE] hover:text-[#16834A] active:scale-95"
+                    >
+                      <Maximize2 size={15} />
+                      Agrandir
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center gap-3 text-slate-300">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-[25px] bg-white shadow-sm">
+                      <Package size={40} strokeWidth={1.3} />
+                    </div>
+                    <span className="text-[13px] font-medium text-slate-400">
+                      Image indisponible
+                    </span>
+                  </div>
                 )}
               </div>
-            )}
-
-            {renderPrice()}
-
-            {/* DISPONIBILITÉ */}
-            <div
-              className={`mt-4 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
-                product.disponible
-                  ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
-                  : "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  product.disponible ? "bg-emerald-500" : "bg-red-500"
-                }`}
-              />
-              {product.disponible ? "Disponible" : "Indisponible"}
             </div>
 
-            <hr className="my-6 border-slate-200 dark:border-slate-800" />
+            <div className="mt-4 hidden items-center justify-center gap-2 text-[12px] font-medium text-slate-400 sm:flex">
+              <ShieldCheck size={15} className="text-[#22A45B]" />
+              Explorez les produits des boutiques sur Marchiva
+            </div>
+          </section>
 
-            {/* VENDEUR */}
-            <p className="mb-2.5 text-[11px] font-black uppercase tracking-[0.15em] text-slate-400">
-              Vendeur
-            </p>
-
-            <button
-              type="button"
-              onClick={openStore}
-              disabled={!store?.id}
-              className="group flex w-full items-center gap-3.5 rounded-3xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:border-emerald-300 hover:shadow-md disabled:cursor-default disabled:hover:border-slate-200 disabled:hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-500/50"
-            >
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-emerald-50 dark:bg-slate-800">
-                {storeImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={storeImage}
-                    alt={storeName}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <StoreIcon
-                    size={26}
-                    strokeWidth={2.1}
-                    className="text-emerald-600"
-                  />
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-                  Boutique
-                </p>
-                <p className="truncate text-base font-extrabold">{storeName}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                  <MapPin size={13} />
-                  <span className="truncate">
-                    {store?.ville || product.city || "RDC"}
-                  </span>
-                </p>
-              </div>
-
-              {store?.id && (
-                <span className="flex items-center gap-0.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white transition group-hover:bg-emerald-700">
-                  Voir
-                  <ChevronRight size={16} strokeWidth={2.5} />
+          {/* INFORMATIONS */}
+          <section className="min-w-0 space-y-5">
+            <div className="rounded-[28px] bg-white p-5 shadow-[0_7px_30px_rgba(35,60,50,0.045)] sm:rounded-[32px] sm:p-7">
+              {/* CATÉGORIE ET DISPONIBILITÉ */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="rounded-full bg-[#EAF6EE] px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#16834A]">
+                  {product.categorie || "Produit"}
                 </span>
-              )}
-            </button>
 
-            {/* ADRESSE */}
-            <div className="mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-500/10">
-                  <MapPin size={19} strokeWidth={2.2} className="text-blue-500" />
+                <span
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[11px] font-bold ${
+                    product.disponible
+                      ? "bg-[#EFF8F1] text-[#23844B]"
+                      : "bg-[#FFF1F1] text-[#D64B57]"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      product.disponible ? "bg-[#22C55E]" : "bg-[#E34E62]"
+                    }`}
+                  />
+                  {product.disponible ? "Disponible" : "Indisponible"}
+                </span>
+              </div>
+
+              {/* NOM */}
+              <h1 className="mt-5 text-[25px] font-extrabold leading-[1.2] tracking-[-0.8px] text-[#26384D] sm:text-[32px] sm:leading-[1.2]">
+                {product.nom}
+              </h1>
+
+              {/* DESCRIPTION */}
+              {description && (
+                <div className="mt-4">
+                  <p
+                    className={`whitespace-pre-line text-[13px] leading-[1.9] text-[#718094] sm:text-[14px] ${
+                      showFullDescription ? "" : "line-clamp-5"
+                    }`}
+                  >
+                    {description}
+                  </p>
+
+                  {isLongDescription && (
+                    <button
+                      type="button"
+                      onClick={() => setShowFullDescription((v) => !v)}
+                      className="mt-2 text-[12px] font-bold text-[#16834A] transition hover:text-[#116B3B]"
+                    >
+                      {showFullDescription
+                        ? "Voir moins ↑"
+                        : "Lire toute la description ↓"}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* PRIX */}
+              <div className="mt-7 rounded-[23px] bg-[#F0F8F2] px-5 py-5 sm:px-6 sm:py-6">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.17em] text-[#57936D]">
+                  Prix du produit
+                </p>
+                {renderPrice()}
+                <p className="mt-2 text-[11px] font-medium text-[#8A9B91]">
+                  Prix communiqué par le vendeur
+                </p>
+              </div>
+
+              {/* BOUTIQUE */}
+              <div className="mt-7">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9AA6B2]">
+                    Vendu par
+                  </p>
+                  <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#27864D]">
+                    <ShieldCheck size={13} />
+                    Boutique Marchiva
+                  </span>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={openStore}
+                  disabled={!store?.id}
+                  className="group flex w-full items-center gap-3.5 rounded-[21px] bg-[#F7F9F8] p-3.5 text-left transition hover:bg-[#EFF7F1] disabled:cursor-default"
+                >
+                  <div className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[18px] bg-white">
+                    {storeImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={storeImage}
+                        alt={storeName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <StoreIcon
+                        size={25}
+                        strokeWidth={1.7}
+                        className="text-[#22A45B]"
+                      />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-extrabold text-[#304257]">
+                      {storeName}
+                    </p>
+                    <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-[#8A98A7]">
+                      <MapPin size={13} className="shrink-0 text-[#22A45B]" />
+                      <span className="truncate">
+                        {store?.ville || product.city || "RDC"}
+                      </span>
+                    </p>
+                  </div>
+
+                  {store?.id && (
+                    <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-[#22C55E] px-4 text-[11px] font-extrabold text-white transition group-hover:bg-[#18A84F]">
+                      Visiter
+                      <ChevronRight size={14} />
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* LOCALISATION */}
+            <div className="rounded-[28px] bg-white p-5 shadow-[0_7px_30px_rgba(35,60,50,0.045)] sm:rounded-[30px] sm:p-6">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] bg-[#EAF6EE] text-[#20934F]">
+                  <MapPinned size={19} />
+                </div>
                 <div>
-                  <h3 className="text-base font-extrabold">
-                    Adresse de la boutique
+                  <h3 className="text-[14px] font-extrabold text-[#304257]">
+                    Où trouver cette boutique ?
                   </h3>
-                  <p className="text-xs text-slate-400">
-                    Où retrouver ce produit
+                  <p className="mt-1 text-[11px] font-medium text-[#9AA6B2]">
+                    Adresse communiquée par le vendeur
                   </p>
                 </div>
               </div>
 
               {addressParts.length > 0 ? (
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4">
                   {addressParts.map((part, index) => (
-                    <div
-                      key={`${part.label}-${index}`}
-                      className="rounded-2xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50"
-                    >
-                      <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+                    <div key={`${part.label}-${index}`} className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.13em] text-[#A2ADB8]">
                         {part.label}
                       </p>
-                      <p className="mt-1 line-clamp-2 text-sm font-bold">
+                      <p className="mt-1.5 break-words text-[13px] font-bold leading-5 text-[#405268]">
                         {part.value}
                       </p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="mt-4 rounded-2xl bg-slate-50 p-3.5 text-sm text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
-                  Adresse non renseignée
-                </div>
+                <p className="mt-4 rounded-[17px] bg-[#F7F9F8] p-4 text-[12px] leading-5 text-[#82909F]">
+                  Adresse non renseignée par le vendeur.
+                </p>
               )}
             </div>
 
-            {/* CONTACT (ordinateur) */}
-            <div className="mt-6 hidden gap-3 lg:flex">{contactButtons}</div>
-          </div>
+            {/* CONTACT DESKTOP */}
+            <div className="hidden rounded-[28px] bg-white p-5 shadow-[0_7px_30px_rgba(35,60,50,0.045)] lg:block">
+              <p className="mb-4 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9AA6B2]">
+                Intéressé par ce produit ?
+              </p>
+              <div className="flex gap-3">{contactButtons}</div>
+            </div>
+          </section>
         </div>
 
         {/* PRODUITS SIMILAIRES */}
         {(loadingSimilar || similarProducts.length > 0) && (
-          <section className="mt-14 rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-            <p className="text-[11px] font-black uppercase tracking-[0.15em] text-slate-400">
-              À découvrir
-            </p>
-
-            <h2 className="mt-1 text-2xl font-black tracking-tight">
-              Produits similaires
-            </h2>
-
-            <p className="mb-5 mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Des produits proches de celui-ci
-            </p>
+          <section className="mt-12 sm:mt-16">
+            <div className="mb-6">
+              <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.17em] text-[#239452]">
+                <Sparkles size={13} />
+                À découvrir également
+              </div>
+              <h2 className="text-[22px] font-extrabold tracking-[-0.5px] text-[#293B50] sm:text-[26px]">
+                Vous aimerez aussi
+              </h2>
+              <p className="mt-1.5 text-[12px] text-[#91A0AE] sm:text-[13px]">
+                D'autres produits qui pourraient vous intéresser.
+              </p>
+            </div>
 
             {loadingSimilar ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500 dark:text-slate-400">
-                <Loader2 size={18} className="animate-spin text-emerald-600" />
+              <div className="flex items-center justify-center gap-3 rounded-[24px] bg-white py-10 text-[12px] font-medium text-[#82909F]">
+                <Loader2 size={18} className="animate-spin text-[#22A45B]" />
                 Recherche de produits similaires...
               </div>
             ) : (
-              <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-3 sm:gap-4">
+              <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-5 sm:gap-4">
                 {similarProducts.map((item) => (
                   <SimilarProductCard key={String(item.id)} item={item} />
                 ))}
@@ -1514,29 +1484,30 @@ export default function ProductDetailsPage() {
             )}
           </section>
         )}
-
-        <div className="h-10" />
       </main>
 
-      {/* CONTACT (mobile : barre fixe en bas) */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/90 p-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90 lg:hidden">
-        <div className="mx-auto flex max-w-xl gap-3">{contactButtons}</div>
+      {/* BARRE DE CONTACT MOBILE */}
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-white/95 px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(35,55,45,0.07)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-xl gap-3">
+          {contactButtons}
+        </div>
       </div>
 
-      {/* MODAL IMAGE / ZOOM */}
+      {/* MODAL IMAGE ET ZOOM */}
       {imageModalVisible && productImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101B29]/95 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
+          aria-label="Agrandissement de l'image du produit"
         >
           <button
             type="button"
             aria-label="Fermer"
             onClick={closeImageZoom}
-            className="absolute right-4 top-4 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white backdrop-blur transition hover:bg-white/25 active:scale-95"
+            className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
           >
-            <X size={24} strokeWidth={2.4} />
+            <X size={21} />
           </button>
 
           <div
@@ -1564,12 +1535,11 @@ export default function ProductDetailsPage() {
                 transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
                 cursor: zoom > 1 ? "grab" : "zoom-in",
               }}
-              className="max-h-[85vh] max-w-full object-contain transition-transform duration-75"
+              className="max-h-[85vh] max-w-[95vw] object-contain transition-transform duration-75"
             />
           </div>
 
-          {/* Contrôles de zoom */}
-          <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-white/10 p-1.5 text-white backdrop-blur">
+          <div className="absolute bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/10 p-1.5 text-white backdrop-blur-xl">
             <button
               type="button"
               aria-label="Réduire"
@@ -1579,7 +1549,7 @@ export default function ProductDetailsPage() {
               <ZoomOut size={18} />
             </button>
 
-            <span className="min-w-[3.5rem] text-center text-xs font-bold">
+            <span className="min-w-[3.5rem] text-center text-[11px] font-bold">
               {Math.round(zoom * 100)}%
             </span>
 
@@ -1595,28 +1565,28 @@ export default function ProductDetailsPage() {
         </div>
       )}
 
-      {/* MESSAGE TEMPORAIRE */}
+      {/* NOTIFICATION */}
       {toast && (
         <div
           role="status"
           className="fixed left-1/2 top-20 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
         >
-          <div
-            className={`flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-xl backdrop-blur ${
-              toast.type === "success"
-                ? "border-emerald-200 bg-white text-slate-800 dark:border-emerald-900 dark:bg-slate-900 dark:text-slate-100"
-                : "border-red-200 bg-white text-slate-800 dark:border-red-900 dark:bg-slate-900 dark:text-slate-100"
-            }`}
-          >
+          <div className="flex items-start gap-3 rounded-[20px] bg-white px-4 py-4 text-[#304257] shadow-[0_12px_40px_rgba(20,40,30,0.14)]">
             {toast.type === "success" ? (
-              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-500" />
+              <CheckCircle2
+                size={20}
+                className="mt-0.5 shrink-0 text-[#22A45B]"
+              />
             ) : (
-              <X size={20} className="mt-0.5 shrink-0 text-red-500" />
+              <X
+                size={20}
+                className="mt-0.5 shrink-0 text-[#E34E62]"
+              />
             )}
 
             <div>
-              <p className="text-sm font-extrabold">{toast.title}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-[13px] font-extrabold">{toast.title}</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-[#82909F]">
                 {toast.message}
               </p>
             </div>

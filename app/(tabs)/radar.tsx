@@ -1,54 +1,38 @@
-import React, { useEffect, useRef, useState } from "react";
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Animated,
-  Dimensions,
-  ScrollView,
-  StatusBar,
-  useColorScheme,
-  Image,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
-import { router } from "expo-router";
-import * as Location from "expo-location";
-import {
-  Smartphone,
-  Shirt,
-  Home,
-  Sparkles,
-  Wrench,
-  PackageOpen,
-  UserRound,
-  ShoppingBag,
-  Store,
-  Heart,
-  Search,
-  MapPin,
-  RotateCcw,
-  Car,
+  Activity,
   Apple,
-  Navigation,
+  Car,
   ChevronRight,
-  Radar,
-  LocateFixed,
   Compass,
+  Crosshair,
+  Home,
+  MapPin,
+  PackageOpen,
+  Radar as RadarIcon,
+  Search,
+  Shirt,
+  Smartphone,
+  Sparkles,
+  Store,
+  UserRound,
+  Wrench,
   Zap,
-} from "lucide-react-native";
-import { supabase } from "../../services/supabase";
+} from "lucide-react";
 
-const { width } = Dimensions.get("window");
+import { supabase } from "../../lib/supabase";
 
-const RADAR_SIZE = Math.min(width - 30, 370);
-const CENTER = RADAR_SIZE / 2;
+/* =========================================================
+   TYPES
+========================================================= */
 
 type RadarCategory = {
-  name: string;
-  icon: React.ComponentType<any>;
+  label: string;
   angle: number;
+  icon: React.ElementType;
 };
 
 type NearbyStore = {
@@ -63,2403 +47,1739 @@ type NearbyStore = {
   distanceKm: number;
 };
 
+/* =========================================================
+   CONSTANTES
+========================================================= */
+
+const GREEN = "#22C55E";
+
 const categories: RadarCategory[] = [
   {
-    name: "Téléphones",
+    label: "Téléphones",
     icon: Smartphone,
     angle: -90,
   },
   {
-    name: "Mode",
+    label: "Mode",
     icon: Shirt,
     angle: -50,
   },
   {
-    name: "Maison",
+    label: "Maison",
     icon: Home,
     angle: -10,
   },
   {
-    name: "Alimentation",
+    label: "Alimentation",
     icon: Apple,
     angle: 30,
   },
   {
-    name: "Automobile",
+    label: "Automobile",
     icon: Car,
     angle: 70,
   },
   {
-    name: "Électronique",
+    label: "Électronique",
     icon: Smartphone,
     angle: 110,
   },
   {
-    name: "Beauté",
+    label: "Beauté",
     icon: Sparkles,
     angle: 150,
   },
   {
-    name: "Services",
+    label: "Services",
     icon: Wrench,
     angle: 190,
   },
   {
-    name: "Autres",
+    label: "Autres",
     icon: PackageOpen,
     angle: 230,
   },
 ];
 
-export default function RadarScreen() {
-  const colorScheme = useColorScheme();
-  const dark = colorScheme === "dark";
+/* =========================================================
+   HELPERS
+========================================================= */
 
-  const pulse1 = useRef(new Animated.Value(0)).current;
-  const pulse2 = useRef(new Animated.Value(0)).current;
-  const pulse3 = useRef(new Animated.Value(0)).current;
-  const rotation = useRef(new Animated.Value(0)).current;
+function normalizeActiveIds(data: any): number[] {
+  if (!Array.isArray(data)) return [];
+
+  return data
+    .map((item) => {
+      if (typeof item === "number") return item;
+
+      if (typeof item === "string") {
+        const value = Number(item);
+        return Number.isFinite(value) ? value : null;
+      }
+
+      if (item && typeof item === "object") {
+        const raw =
+          item.id ??
+          item.store_id ??
+          item.storeId;
+
+        const value = Number(raw);
+
+        return Number.isFinite(value) ? value : null;
+      }
+
+      return null;
+    })
+    .filter((value): value is number => value !== null);
+}
+
+function haversineDistance(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+) {
+  const R = 6371;
+
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistance(distance: number) {
+  if (distance < 1) {
+    return `${Math.round(distance * 1000)} m`;
+  }
+
+  if (distance < 10) {
+    return `${distance.toFixed(1)} km`;
+  }
+
+  return `${Math.round(distance)} km`;
+}
+
+/* =========================================================
+   PAGE
+========================================================= */
+
+export default function AutourDeMoiPage() {
+  const [darkMode, setDarkMode] = useState(true);
+
+  const [locationDetected, setLocationDetected] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
 
   const [nearbyStores, setNearbyStores] = useState<NearbyStore[]>([]);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [locationDetected, setLocationDetected] = useState(false);
+  const [locationError, setLocationError] = useState("");
 
-  useEffect(() => {
-    const pulse = (
-      value: Animated.Value,
-      delay: number,
-      duration: number
-    ) => {
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(value, {
-            toValue: 1,
-            duration,
-            useNativeDriver: true,
-          }),
-          Animated.timing(value, {
-            toValue: 0,
-            duration: 0,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    };
+  const [pulseKey, setPulseKey] = useState(0);
 
-    pulse(pulse1, 0, 2800);
-    pulse(pulse2, 900, 2800);
-    pulse(pulse3, 1800, 2800);
+  /* =======================================================
+     DETECTER LES BOUTIQUES
+  ======================================================= */
 
-    Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 6000,
-        useNativeDriver: true,
-      })
-    ).start();
-
-    return () => {
-      pulse1.stopAnimation();
-      pulse2.stopAnimation();
-      pulse3.stopAnimation();
-      rotation.stopAnimation();
-    };
-  }, []);
-
-  const background = dark ? "#06110B" : "#F5F9F6";
-  const card = dark ? "#0E1C15" : "#FFFFFF";
-  const text = dark ? "#FFFFFF" : "#102018";
-  const secondary = dark ? "#9FB1A6" : "#6B7B71";
-  const border = dark ? "#1B3025" : "#E2EBE5";
-  const green = "#22C55E";
-  const blue = "#2563EB";
-
-  const goToCategory = (categoryName: string) => {
-    router.push({
-      pathname: "/radar/category",
-      params: {
-        category: categoryName,
-      },
-    });
-  };
-
-  const goToSearch = () => {
-    router.push("/search");
-  };
-
-  const toRadians = (value: number) => {
-    return (value * Math.PI) / 180;
-  };
-
-  const calculateDistanceKm = (
-    latitude1: number,
-    longitude1: number,
-    latitude2: number,
-    longitude2: number
-  ) => {
-    const earthRadiusKm = 6371;
-
-    const dLatitude = toRadians(latitude2 - latitude1);
-    const dLongitude = toRadians(longitude2 - longitude1);
-
-    const a =
-      Math.sin(dLatitude / 2) *
-        Math.sin(dLatitude / 2) +
-      Math.cos(toRadians(latitude1)) *
-        Math.cos(toRadians(latitude2)) *
-        Math.sin(dLongitude / 2) *
-        Math.sin(dLongitude / 2);
-
-    const c =
-      2 *
-      Math.atan2(
-        Math.sqrt(a),
-        Math.sqrt(1 - a)
-      );
-
-    return earthRadiusKm * c;
-  };
-
-  const formatDistance = (distanceKm: number) => {
-    if (distanceKm < 1) {
-      const meters = Math.round(distanceKm * 1000);
-
-      if (meters < 100) {
-        return "À moins de 100 m";
-      }
-
-      return `${meters} m`;
-    }
-
-    return `${distanceKm.toFixed(1)} km`;
-  };
-
-  const findNearbyStores = async () => {
-    if (locationLoading) {
-      return;
-    }
+  const detectNearbyStores = useCallback(async () => {
+    setLocationLoading(true);
+    setLocationError("");
 
     try {
-      setLocationLoading(true);
-
-      const servicesEnabled =
-        await Location.hasServicesEnabledAsync();
-
-      if (!servicesEnabled) {
-        Alert.alert(
-          "Localisation désactivée",
-          "Active la localisation de ton téléphone pour découvrir les boutiques autour de toi."
+      if (!navigator.geolocation) {
+        throw new Error(
+          "La géolocalisation n'est pas disponible sur cet appareil."
         );
-        return;
       }
 
-      const permission =
-        await Location.requestForegroundPermissionsAsync();
-
-      if (permission.status !== "granted") {
-        Alert.alert(
-          "Localisation nécessaire",
-          "Autorise MarketSev à accéder à ta position pour trouver les boutiques les plus proches."
-        );
-        return;
-      }
-
-      const currentLocation =
-        await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        });
-
-      const userLatitude =
-        currentLocation.coords.latitude;
-
-      const userLongitude =
-        currentLocation.coords.longitude;
-
-      const {
-        data: activeStoreIdsData,
-        error: activeStoreIdsError,
-      } = await supabase.rpc(
-        "get_active_store_ids"
+      const position = await new Promise<GeolocationPosition>(
+        (resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            resolve,
+            reject,
+            {
+              enableHighAccuracy: true,
+              timeout: 15000,
+              maximumAge: 0,
+            }
+          );
+        }
       );
 
-      if (activeStoreIdsError) {
-        throw activeStoreIdsError;
+      const userLatitude = position.coords.latitude;
+      const userLongitude = position.coords.longitude;
+
+      const { data: activeData, error: activeError } =
+        await supabase.rpc("get_active_store_ids");
+
+      if (activeError) {
+        throw activeError;
       }
 
-      if (
-        !activeStoreIdsData ||
-        activeStoreIdsData.length === 0
-      ) {
+      const activeIds = normalizeActiveIds(activeData);
+
+      if (activeIds.length === 0) {
         setNearbyStores([]);
         setLocationDetected(true);
         return;
       }
 
-      const activeStoreIds = activeStoreIdsData
-        .map((item: any) => {
-          if (
-            typeof item === "number" ||
-            typeof item === "string"
-          ) {
-            return Number(item);
-          }
-
-          return Number(
-            item.id ??
-              item.store_id ??
-              item.storeId
-          );
-        })
-        .filter(
-          (id: number) =>
-            Number.isFinite(id)
-        );
-
-      if (activeStoreIds.length === 0) {
-        setNearbyStores([]);
-        setLocationDetected(true);
-        return;
-      }
-
-      const {
-        data: stores,
-        error: storesError,
-      } = await supabase
-        .from("stores")
-        .select(
-          `
-          id,
-          nom_boutique,
-          image,
-          ville,
-          commune,
-          quartier,
-          latitude,
-          longitude
-        `
-        )
-        .in("id", activeStoreIds)
-        .not("latitude", "is", null)
-        .not("longitude", "is", null);
+      const { data: storesData, error: storesError } =
+        await supabase
+          .from("stores")
+          .select(
+            `
+              id,
+              nom_boutique,
+              image,
+              ville,
+              commune,
+              quartier,
+              latitude,
+              longitude
+            `
+          )
+          .in("id", activeIds);
 
       if (storesError) {
         throw storesError;
       }
 
-      const storesWithDistance: NearbyStore[] =
-        (stores ?? [])
-          .map((store: any) => {
-            const latitude =
-              Number(store.latitude);
-
-            const longitude =
-              Number(store.longitude);
-
-            if (
-              !Number.isFinite(latitude) ||
-              !Number.isFinite(longitude)
-            ) {
-              return null;
-            }
-
-            const distanceKm =
-              calculateDistanceKm(
-                userLatitude,
-                userLongitude,
-                latitude,
-                longitude
-              );
-
-            return {
-              id: Number(store.id),
-              nom_boutique:
-                store.nom_boutique ??
-                "Boutique",
-              image: store.image ?? null,
-              ville: store.ville ?? null,
-              commune:
-                store.commune ?? null,
-              quartier:
-                store.quartier ?? null,
-              latitude,
-              longitude,
-              distanceKm,
-            };
-          })
-          .filter(
-            (
-              store
-            ): store is NearbyStore =>
-              store !== null
-          )
-          .sort(
-            (a, b) =>
-              a.distanceKm -
-              b.distanceKm
-          )
-          .slice(0, 15);
+      const storesWithDistance: NearbyStore[] = (storesData || [])
+        .filter(
+          (store: any) =>
+            store.latitude !== null &&
+            store.longitude !== null
+        )
+        .map((store: any) => ({
+          id: Number(store.id),
+          nom_boutique:
+            store.nom_boutique || "Boutique sans nom",
+          image: store.image || null,
+          ville: store.ville || null,
+          commune: store.commune || null,
+          quartier: store.quartier || null,
+          latitude: Number(store.latitude),
+          longitude: Number(store.longitude),
+          distanceKm: haversineDistance(
+            userLatitude,
+            userLongitude,
+            Number(store.latitude),
+            Number(store.longitude)
+          ),
+        }))
+        .sort(
+          (a, b) =>
+            a.distanceKm - b.distanceKm
+        )
+        .slice(0, 15);
 
       setNearbyStores(storesWithDistance);
       setLocationDetected(true);
     } catch (error: any) {
       console.error(
-        "Erreur recherche boutiques:",
+        "Erreur Radar MarketSev:",
         error
       );
 
-      Alert.alert(
-        "Erreur",
-        "Impossible de trouver les boutiques autour de toi pour le moment."
-      );
+      setLocationDetected(false);
+
+      let message =
+        "Impossible de détecter votre position.";
+
+      if (error?.code === 1) {
+        message =
+          "Autorisez la localisation dans votre navigateur pour utiliser le Radar.";
+      } else if (error?.code === 2) {
+        message =
+          "Votre position n'a pas pu être déterminée.";
+      } else if (error?.code === 3) {
+        message =
+          "La détection de votre position a pris trop de temps.";
+      }
+
+      setLocationError(message);
     } finally {
       setLocationLoading(false);
     }
+  }, []);
+
+  /* =======================================================
+     RESET RADAR
+  ======================================================= */
+
+  const refreshRadar = () => {
+    setPulseKey((value) => value + 1);
+
+    if (locationDetected) {
+      detectNearbyStores();
+    }
   };
 
-  const handleMoiPress = () => {
-    findNearbyStores();
-  };
+  /* =======================================================
+     POSITION DES CATEGORIES
+  ======================================================= */
 
-  const goToNearby = () => {
-    findNearbyStores();
-  };
+  const radarCategories = useMemo(() => {
+    return categories.map((category) => {
+      const angle =
+        (category.angle * Math.PI) / 180;
 
-  const openStore = (storeId: number) => {
-    router.push(`/store/${storeId}`);
-  };
+      const radius = 42;
 
-  const pulseStyle = (value: Animated.Value) => ({
-    opacity: value.interpolate({
-      inputRange: [0, 0.5, 1],
-      outputRange: [0.55, 0.18, 0],
-    }),
-    transform: [
-      {
-        scale: value.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0.35, 1],
-        }),
-      },
-    ],
-  });
+      const x =
+        50 + Math.cos(angle) * radius;
 
-  const rotate = rotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
+      const y =
+        50 + Math.sin(angle) * radius;
+
+      return {
+        ...category,
+        left: `${x}%`,
+        top: `${y}%`,
+      };
+    });
+  }, []);
+
+  /* =======================================================
+     THEME
+  ======================================================= */
+
+  const theme = darkMode
+    ? {
+        background: "#06110B",
+        card: "#0E1C15",
+        card2: "#102219",
+        text: "#FFFFFF",
+        secondary: "#9FB1A6",
+        muted: "#718277",
+        border: "#1B3025",
+        radarBackground: "#081810",
+        radarRing: "rgba(34,197,94,0.18)",
+        radarLine: "rgba(34,197,94,0.32)",
+      }
+    : {
+        background: "#F5F9F6",
+        card: "#FFFFFF",
+        card2: "#F0F7F2",
+        text: "#102018",
+        secondary: "#6B7B71",
+        muted: "#87958D",
+        border: "#E2EBE5",
+        radarBackground: "#EDF7F0",
+        radarRing: "rgba(34,197,94,0.20)",
+        radarLine: "rgba(34,197,94,0.30)",
+      };
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: background },
-      ]}
-    >
-      <StatusBar
-        barStyle={
-          dark
-            ? "light-content"
-            : "dark-content"
+    <>
+      <style jsx global>{`
+        * {
+          box-sizing: border-box;
         }
-        backgroundColor={background}
-      />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={
-          styles.scrollContent
+        body {
+          margin: 0;
+          background: ${theme.background};
         }
-      >
-        {/* =====================================================
-            HEADER
-            ===================================================== */}
 
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <View style={styles.brandRow}>
-              <View
-                style={[
-                  styles.brandDot,
-                  { backgroundColor: green },
-                ]}
-              />
+        .radar-page {
+          min-height: calc(100vh - 72px);
+          background: ${theme.background};
+          color: ${theme.text};
+          transition:
+            background 0.25s ease,
+            color 0.25s ease;
+        }
 
-              <Text
-                style={[
-                  styles.brand,
-                  { color: green },
-                ]}
-              >
-                MARKETSEV
-              </Text>
-            </View>
+        .radar-container {
+          width: 100%;
+          max-width: 1180px;
+          margin: 0 auto;
+          padding: 28px 22px 110px;
+        }
 
-            <Text
-              style={[
-                styles.title,
-                { color: text },
-              ]}
-            >
-              Découvrez autour
-            </Text>
+        /* ================= HEADER ================= */
 
-            <Text
-              style={[
-                styles.title,
-                { color: text },
-              ]}
-            >
-              de vous.
-            </Text>
+        .radar-header {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 20px;
+          margin-bottom: 24px;
+        }
 
-            <Text
-              style={[
-                styles.subtitle,
-                { color: secondary },
-              ]}
-            >
-              Trouvez les produits et boutiques
-              {"\n"}
-              disponibles près de votre position.
-            </Text>
-          </View>
+        .brand-row {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          margin-bottom: 9px;
+        }
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.headerLocationButton,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-            onPress={goToNearby}
-          >
-            <LocateFixed
-              size={20}
-              color={green}
-              strokeWidth={2.2}
-            />
-          </TouchableOpacity>
-        </View>
+        .brand-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: ${GREEN};
+          box-shadow: 0 0 14px rgba(34,197,94,0.6);
+        }
 
-        {/* =====================================================
-            SEARCH
-            ===================================================== */}
+        .brand-name {
+          font-size: 13px;
+          font-weight: 900;
+          letter-spacing: 1.8px;
+          color: ${GREEN};
+        }
 
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={goToSearch}
-          style={[
-            styles.searchBox,
-            {
-              backgroundColor: card,
-              borderColor: border,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.searchIcon,
-              {
-                backgroundColor: dark
-                  ? "rgba(34,197,94,0.10)"
-                  : "#F0FDF4",
-              },
-            ]}
-          >
-            <Search
-              size={19}
-              color={green}
-              strokeWidth={2.2}
-            />
-          </View>
+        .header-title {
+          margin: 0;
+          font-size: clamp(31px, 5vw, 48px);
+          line-height: 0.98;
+          font-weight: 900;
+          letter-spacing: -1.8px;
+        }
 
-          <View style={styles.searchContent}>
-            <Text
-              style={[
-                styles.searchText,
-                { color: text },
-              ]}
-            >
-              Que cherchez-vous ?
-            </Text>
+        .header-subtitle {
+          margin: 14px 0 0;
+          max-width: 510px;
+          color: ${theme.secondary};
+          font-size: 15px;
+          line-height: 1.6;
+        }
 
-            <Text
-              style={[
-                styles.searchHint,
-                { color: secondary },
-              ]}
-            >
-              Rechercher autour de vous
-            </Text>
-          </View>
+        .theme-button {
+          width: 48px;
+          height: 48px;
+          flex-shrink: 0;
+          border-radius: 16px;
+          border: 1px solid ${theme.border};
+          background: ${theme.card};
+          color: ${theme.text};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: 0.2s ease;
+        }
 
-          <ChevronRight
-            size={20}
-            color={secondary}
-          />
-        </TouchableOpacity>
+        .theme-button:hover {
+          transform: translateY(-2px);
+          border-color: ${GREEN};
+        }
 
-        {/* =====================================================
-            RADAR INTRO
-            ===================================================== */}
+        /* ================= SEARCH ================= */
 
-        <View style={styles.radarIntro}>
-          <View>
-            <Text
-              style={[
-                styles.radarTitle,
-                { color: text },
-              ]}
-            >
-              Radar
-            </Text>
+        .search-card {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          min-height: 68px;
+          padding: 0 20px;
+          margin-bottom: 30px;
+          border: 1px solid ${theme.border};
+          background: ${theme.card};
+          border-radius: 22px;
+          box-shadow: 0 15px 40px rgba(0,0,0,0.08);
+        }
 
-            <Text
-              style={[
-                styles.radarDescription,
-                { color: secondary },
-              ]}
-            >
-              Explorez ce qui vous entoure
-            </Text>
-          </View>
+        .search-icon-box {
+          width: 40px;
+          height: 40px;
+          flex-shrink: 0;
+          border-radius: 13px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(34,197,94,0.12);
+          color: ${GREEN};
+        }
 
-          <View
-            style={[
-              styles.liveBadge,
-              {
-                backgroundColor: dark
-                  ? "rgba(34,197,94,0.10)"
-                  : "#F0FDF4",
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.liveDot,
-                { backgroundColor: green },
-              ]}
-            />
+        .search-content {
+          flex: 1;
+          min-width: 0;
+        }
 
-            <Text
-              style={[
-                styles.liveText,
-                { color: green },
-              ]}
-            >
-              EN DIRECT
-            </Text>
-          </View>
-        </View>
+        .search-label {
+          display: block;
+          margin-bottom: 3px;
+          font-size: 12px;
+          font-weight: 800;
+          color: ${theme.muted};
+        }
 
-        {/* =====================================================
-            RADAR
-            ===================================================== */}
+        .search-link {
+          color: ${theme.text};
+          font-size: 15px;
+          font-weight: 700;
+          text-decoration: none;
+        }
 
-        <View
-          style={[
-            styles.radarContainer,
-            {
-              width: RADAR_SIZE,
-              height: RADAR_SIZE,
-            },
-          ]}
-        >
-          {/* Fond radar */}
+        .search-link:hover {
+          color: ${GREEN};
+        }
 
-          <View
-            style={[
-              styles.radarBackground,
-              {
-                width: RADAR_SIZE * 0.84,
-                height: RADAR_SIZE * 0.84,
-                left: RADAR_SIZE * 0.08,
-                top: RADAR_SIZE * 0.08,
-                backgroundColor: dark
-                  ? "rgba(34,197,94,0.025)"
-                  : "rgba(34,197,94,0.025)",
-                borderColor: dark
-                  ? "rgba(34,197,94,0.07)"
-                  : "rgba(34,197,94,0.08)",
-              },
-            ]}
-          />
+        /* ================= RADAR SECTION ================= */
 
-          {/* Cercles */}
+        .radar-section {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 360px;
+          gap: 30px;
+          align-items: center;
+          margin-top: 12px;
+        }
 
-          <View
-            style={[
-              styles.circle,
-              {
-                width: RADAR_SIZE * 0.29,
-                height: RADAR_SIZE * 0.29,
-                borderColor: dark
-                  ? "rgba(34,197,94,0.23)"
-                  : "rgba(34,197,94,0.20)",
-                left: RADAR_SIZE * 0.355,
-                top: RADAR_SIZE * 0.355,
-              },
-            ]}
-          />
+        .radar-intro {
+          margin-bottom: 16px;
+        }
 
-          <View
-            style={[
-              styles.circle,
-              {
-                width: RADAR_SIZE * 0.51,
-                height: RADAR_SIZE * 0.51,
-                borderColor: dark
-                  ? "rgba(34,197,94,0.17)"
-                  : "rgba(34,197,94,0.15)",
-                left: RADAR_SIZE * 0.245,
-                top: RADAR_SIZE * 0.245,
-              },
-            ]}
-          />
+        .section-heading {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
 
-          <View
-            style={[
-              styles.circle,
-              {
-                width: RADAR_SIZE * 0.72,
-                height: RADAR_SIZE * 0.72,
-                borderColor: dark
-                  ? "rgba(34,197,94,0.12)"
-                  : "rgba(34,197,94,0.12)",
-                left: RADAR_SIZE * 0.14,
-                top: RADAR_SIZE * 0.14,
-              },
-            ]}
-          />
+        .section-icon {
+          width: 38px;
+          height: 38px;
+          border-radius: 13px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(34,197,94,0.12);
+          color: ${GREEN};
+        }
 
-          <View
-            style={[
-              styles.circle,
-              {
-                width: RADAR_SIZE * 0.84,
-                height: RADAR_SIZE * 0.84,
-                borderColor: dark
-                  ? "rgba(34,197,94,0.06)"
-                  : "rgba(34,197,94,0.07)",
-                left: RADAR_SIZE * 0.08,
-                top: RADAR_SIZE * 0.08,
-              },
-            ]}
-          />
+        .section-heading h2 {
+          margin: 0;
+          font-size: 21px;
+          font-weight: 900;
+        }
 
-          {/* Pulsations */}
+        .section-subtitle {
+          margin: 6px 0 0 48px;
+          color: ${theme.secondary};
+          font-size: 14px;
+        }
 
-          <Animated.View
-            style={[
-              styles.pulse,
-              {
-                width: RADAR_SIZE * 0.30,
-                height: RADAR_SIZE * 0.30,
-                left: RADAR_SIZE * 0.35,
-                top: RADAR_SIZE * 0.35,
-                borderColor: green,
-              },
-              pulseStyle(pulse1),
-            ]}
-          />
+        .live-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 11px;
+          margin-left: 48px;
+          padding: 6px 10px;
+          border-radius: 999px;
+          background: rgba(34,197,94,0.10);
+          color: ${GREEN};
+          font-size: 10px;
+          font-weight: 900;
+          letter-spacing: 1px;
+        }
 
-          <Animated.View
-            style={[
-              styles.pulse,
-              {
-                width: RADAR_SIZE * 0.30,
-                height: RADAR_SIZE * 0.30,
-                left: RADAR_SIZE * 0.35,
-                top: RADAR_SIZE * 0.35,
-                borderColor: green,
-              },
-              pulseStyle(pulse2),
-            ]}
-          />
+        .live-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: ${GREEN};
+          animation: livePulse 1.4s infinite;
+        }
 
-          <Animated.View
-            style={[
-              styles.pulse,
-              {
-                width: RADAR_SIZE * 0.30,
-                height: RADAR_SIZE * 0.30,
-                left: RADAR_SIZE * 0.35,
-                top: RADAR_SIZE * 0.35,
-                borderColor: green,
-              },
-              pulseStyle(pulse3),
-            ]}
-          />
+        /* ================= RADAR ================= */
 
-          {/* Ligne radar */}
+        .radar-wrapper {
+          width: min(100%, 540px);
+          margin: 0 auto;
+          aspect-ratio: 1;
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
 
-          <Animated.View
-            style={[
-              styles.sweep,
-              {
-                height: RADAR_SIZE * 0.38,
-                backgroundColor: dark
-                  ? "rgba(34,197,94,0.10)"
-                  : "rgba(34,197,94,0.08)",
-                left: RADAR_SIZE / 2 - 1,
-                top: RADAR_SIZE * 0.12,
-                transform: [
-                  {
-                    rotate: rotate,
-                  },
-                  {
-                    translateY:
-                      RADAR_SIZE * 0.19,
-                  },
-                ],
-              },
-            ]}
-          />
+        .radar-circle {
+          position: relative;
+          width: 88%;
+          aspect-ratio: 1;
+          border-radius: 50%;
+          background:
+            radial-gradient(
+              circle at center,
+              rgba(34,197,94,0.09) 0%,
+              transparent 34%
+            ),
+            ${theme.radarBackground};
+          border: 1px solid ${theme.radarRing};
+          overflow: hidden;
+          box-shadow:
+            0 0 0 1px rgba(34,197,94,0.03),
+            0 30px 80px rgba(0,0,0,0.18);
+        }
 
-          {/* Catégories */}
+        .radar-grid-line-horizontal {
+          position: absolute;
+          left: 5%;
+          right: 5%;
+          top: 50%;
+          height: 1px;
+          background: ${theme.radarLine};
+        }
 
-          {categories.map((category) => {
-            const Icon = category.icon;
+        .radar-grid-line-vertical {
+          position: absolute;
+          top: 5%;
+          bottom: 5%;
+          left: 50%;
+          width: 1px;
+          background: ${theme.radarLine};
+        }
 
-            const radius =
-              RADAR_SIZE * 0.405;
+        .radar-ring {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          transform: translate(-50%, -50%);
+          border: 1px solid ${theme.radarRing};
+          border-radius: 50%;
+          pointer-events: none;
+        }
 
-            const angle =
-              (category.angle * Math.PI) /
-              180;
+        .ring-1 {
+          width: 29%;
+          height: 29%;
+        }
 
-            const x =
-              CENTER +
-              Math.cos(angle) * radius -
-              31;
+        .ring-2 {
+          width: 51%;
+          height: 51%;
+        }
 
-            const y =
-              CENTER +
-              Math.sin(angle) * radius -
-              31;
+        .ring-3 {
+          width: 72%;
+          height: 72%;
+        }
 
-            return (
-              <TouchableOpacity
-                key={category.name}
-                activeOpacity={0.75}
-                onPress={() =>
-                  goToCategory(
-                    category.name
-                  )
-                }
-                style={[
-                  styles.categoryPosition,
-                  {
-                    left: x,
-                    top: y,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.categoryCircle,
-                    {
-                      backgroundColor: card,
-                      borderColor: border,
-                    },
-                  ]}
-                >
-                  <Icon
-                    size={21}
-                    color={green}
-                    strokeWidth={2}
-                  />
-                </View>
+        .ring-4 {
+          width: 84%;
+          height: 84%;
+        }
 
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.categoryText,
-                    {
-                      color: text,
-                      backgroundColor: dark
-                        ? "rgba(6,17,11,0.90)"
-                        : "rgba(245,249,246,0.92)",
-                    },
-                  ]}
-                >
-                  {category.name}
-                </Text>
-              </TouchableOpacity>
+        .radar-sweep {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 50%;
+          height: 50%;
+          transform-origin: 0% 0%;
+          background: conic-gradient(
+            from 0deg,
+            rgba(34,197,94,0.30),
+            rgba(34,197,94,0.04) 38deg,
+            transparent 70deg
+          );
+          clip-path: polygon(
+            0 0,
+            100% 0,
+            100% 100%
+          );
+          animation: radarRotate 6s linear infinite;
+        }
+
+        .radar-center-glow {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 120px;
+          height: 120px;
+          transform: translate(-50%, -50%);
+          border-radius: 50%;
+          background: rgba(34,197,94,0.09);
+          filter: blur(14px);
+          pointer-events: none;
+        }
+
+        .radar-pulse {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 88px;
+          height: 88px;
+          transform: translate(-50%, -50%);
+          border: 1px solid rgba(34,197,94,0.5);
+          border-radius: 50%;
+          animation: radarPulse 2.8s ease-out infinite;
+          pointer-events: none;
+        }
+
+        .pulse-2 {
+          animation-delay: 0.9s;
+        }
+
+        .pulse-3 {
+          animation-delay: 1.8s;
+        }
+
+        .radar-category {
+          position: absolute;
+          transform: translate(-50%, -50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          width: 90px;
+          pointer-events: none;
+        }
+
+        .category-icon {
+          width: 42px;
+          height: 42px;
+          border-radius: 15px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: ${GREEN};
+          background: ${theme.card};
+          border: 1px solid ${theme.border};
+          box-shadow: 0 8px 20px rgba(0,0,0,0.16);
+        }
+
+        .category-label {
+          max-width: 90px;
+          text-align: center;
+          color: ${theme.text};
+          font-size: 10px;
+          line-height: 1.2;
+          font-weight: 800;
+        }
+
+        .radar-center-button {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 88px;
+          height: 88px;
+          transform: translate(-50%, -50%);
+          border: none;
+          border-radius: 50%;
+          background: ${GREEN};
+          color: white;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 3px;
+          cursor: pointer;
+          box-shadow:
+            0 0 0 8px rgba(34,197,94,0.10),
+            0 14px 35px rgba(34,197,94,0.30);
+          z-index: 5;
+          transition: transform 0.2s ease;
+        }
+
+        .radar-center-button:hover {
+          transform: translate(-50%, -50%) scale(1.06);
+        }
+
+        .radar-center-button span {
+          font-size: 10px;
+          font-weight: 900;
+        }
+
+        /* ================= SIDE ACTION ================= */
+
+        .launch-card {
+          border: 1px solid ${theme.border};
+          background: ${theme.card};
+          border-radius: 25px;
+          padding: 24px;
+          box-shadow: 0 20px 55px rgba(0,0,0,0.10);
+        }
+
+        .launch-icon {
+          width: 54px;
+          height: 54px;
+          border-radius: 18px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: ${GREEN};
+          background: rgba(34,197,94,0.11);
+          margin-bottom: 18px;
+        }
+
+        .launch-card h3 {
+          margin: 0;
+          font-size: 20px;
+          font-weight: 900;
+        }
+
+        .launch-card p {
+          margin: 9px 0 20px;
+          color: ${theme.secondary};
+          font-size: 14px;
+          line-height: 1.6;
+        }
+
+        .launch-button {
+          width: 100%;
+          min-height: 52px;
+          border: none;
+          border-radius: 17px;
+          background: ${GREEN};
+          color: white;
+          font-size: 14px;
+          font-weight: 900;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          transition: 0.2s ease;
+        }
+
+        .launch-button:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 12px 25px rgba(34,197,94,0.22);
+        }
+
+        .launch-button:disabled {
+          opacity: 0.65;
+          cursor: wait;
+          transform: none;
+        }
+
+        .error-box {
+          margin-top: 14px;
+          padding: 12px 14px;
+          border-radius: 14px;
+          background: rgba(239,68,68,0.08);
+          border: 1px solid rgba(239,68,68,0.18);
+          color: #ef4444;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        /* ================= NEARBY ================= */
+
+        .nearby-section {
+          margin-top: 42px;
+        }
+
+        .nearby-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 15px;
+          margin-bottom: 17px;
+        }
+
+        .nearby-title-area {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+        }
+
+        .nearby-title-area h2 {
+          margin: 0;
+          font-size: 21px;
+          font-weight: 900;
+        }
+
+        .nearby-title-area p {
+          margin: 4px 0 0;
+          color: ${theme.secondary};
+          font-size: 13px;
+        }
+
+        .count-badge {
+          min-width: 38px;
+          height: 30px;
+          padding: 0 10px;
+          border-radius: 999px;
+          background: rgba(34,197,94,0.11);
+          color: ${GREEN};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .store-list {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 13px;
+        }
+
+        .store-card {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          min-width: 0;
+          padding: 13px;
+          border: 1px solid ${theme.border};
+          background: ${theme.card};
+          border-radius: 20px;
+          text-decoration: none;
+          color: inherit;
+          transition: 0.2s ease;
+        }
+
+        .store-card:hover {
+          transform: translateY(-3px);
+          border-color: rgba(34,197,94,0.35);
+          box-shadow: 0 15px 35px rgba(0,0,0,0.10);
+        }
+
+        .rank-box {
+          width: 30px;
+          height: 30px;
+          flex-shrink: 0;
+          border-radius: 10px;
+          background: rgba(34,197,94,0.10);
+          color: ${GREEN};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 11px;
+          font-weight: 900;
+        }
+
+        .store-image {
+          width: 56px;
+          height: 56px;
+          flex-shrink: 0;
+          border-radius: 18px;
+          object-fit: cover;
+          background: ${theme.card2};
+          border: 1px solid ${theme.border};
+        }
+
+        .store-placeholder {
+          width: 56px;
+          height: 56px;
+          flex-shrink: 0;
+          border-radius: 18px;
+          background: ${theme.card2};
+          border: 1px solid ${theme.border};
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: ${GREEN};
+        }
+
+        .store-info {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .store-name {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 14px;
+          font-weight: 900;
+        }
+
+        .store-active {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          margin-top: 4px;
+          color: ${GREEN};
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .active-dot {
+          width: 5px;
+          height: 5px;
+          border-radius: 50%;
+          background: ${GREEN};
+        }
+
+        .store-location {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          margin-top: 4px;
+          color: ${theme.secondary};
+          font-size: 11px;
+        }
+
+        .store-distance {
+          margin-top: 4px;
+          color: ${theme.muted};
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .store-arrow {
+          color: ${theme.muted};
+          flex-shrink: 0;
+        }
+
+        /* ================= EMPTY ================= */
+
+        .empty-card {
+          border: 1px dashed ${theme.border};
+          background: ${theme.card};
+          border-radius: 22px;
+          padding: 38px 20px;
+          text-align: center;
+        }
+
+        .empty-icon {
+          width: 58px;
+          height: 58px;
+          margin: 0 auto 14px;
+          border-radius: 19px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(34,197,94,0.10);
+          color: ${GREEN};
+        }
+
+        .empty-card h3 {
+          margin: 0;
+          font-size: 17px;
+          font-weight: 900;
+        }
+
+        .empty-card p {
+          max-width: 470px;
+          margin: 8px auto 0;
+          color: ${theme.secondary};
+          font-size: 13px;
+          line-height: 1.6;
+        }
+
+        /* ================= DISCOVERY ================= */
+
+        .discovery-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+          margin-top: 30px;
+        }
+
+        .discovery-card {
+          min-height: 170px;
+          padding: 23px;
+          border-radius: 24px;
+          border: 1px solid ${theme.border};
+          background: ${theme.card};
+        }
+
+        .discovery-card.green {
+          background:
+            linear-gradient(
+              135deg,
+              rgba(34,197,94,0.12),
+              ${theme.card}
             );
-          })}
+        }
 
-          {/* Centre */}
+        .discovery-card.blue {
+          background:
+            linear-gradient(
+              135deg,
+              rgba(37,99,235,0.10),
+              ${theme.card}
+            );
+        }
 
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleMoiPress}
-            disabled={locationLoading}
-            style={[
-              styles.centerPerson,
-              {
-                backgroundColor: green,
-                shadowColor: green,
-                opacity: locationLoading
-                  ? 0.82
-                  : 1,
-              },
-            ]}
-          >
-            <View
-              style={styles.centerInner}
-            >
-              {locationLoading ? (
-                <ActivityIndicator
-                  size="small"
-                  color="#FFFFFF"
-                />
-              ) : (
-                <UserRound
-                  size={29}
-                  color="#FFFFFF"
-                  strokeWidth={2.1}
-                />
-              )}
-            </View>
+        .discovery-card-icon {
+          width: 45px;
+          height: 45px;
+          border-radius: 15px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(34,197,94,0.12);
+          color: ${GREEN};
+          margin-bottom: 18px;
+        }
 
-            <Text
-              style={styles.centerText}
-            >
-              {locationLoading
-                ? "Recherche"
-                : "Moi"}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        .discovery-card.blue .discovery-card-icon {
+          background: rgba(37,99,235,0.10);
+          color: #2563EB;
+        }
 
-        {/* INDICATION RADAR */}
+        .discovery-card h3 {
+          margin: 0;
+          font-size: 17px;
+          font-weight: 900;
+        }
 
-        {!locationDetected &&
-          !locationLoading && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleMoiPress}
-              style={[
-                styles.radarAction,
-                {
-                  backgroundColor: card,
-                  borderColor: border,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.radarActionIcon,
-                  {
-                    backgroundColor: dark
-                      ? "rgba(34,197,94,0.10)"
-                      : "#F0FDF4",
-                  },
-                ]}
-              >
-                <Radar
-                  size={19}
-                  color={green}
-                />
-              </View>
+        .discovery-card p {
+          margin: 7px 0 0;
+          color: ${theme.secondary};
+          font-size: 13px;
+          line-height: 1.55;
+        }
 
-              <View
-                style={
-                  styles.radarActionContent
-                }
-              >
-                <Text
-                  style={[
-                    styles.radarActionTitle,
-                    { color: text },
-                  ]}
-                >
-                  Lancez le Radar
-                </Text>
+        /* ================= QUICK ACTIONS ================= */
 
-                <Text
-                  style={[
-                    styles.radarActionText,
-                    { color: secondary },
-                  ]}
-                >
-                  Touchez « Moi » pour découvrir
-                  les boutiques proches.
-                </Text>
-              </View>
+        .quick-section {
+          margin-top: 30px;
+        }
 
-              <ChevronRight
-                size={20}
-                color={secondary}
-              />
-            </TouchableOpacity>
-          )}
+        .quick-title {
+          margin: 0 0 14px;
+          font-size: 18px;
+          font-weight: 900;
+        }
 
-        {/* =====================================================
-            LOADING
-            ===================================================== */}
+        .quick-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 12px;
+        }
 
-        {locationLoading && (
-          <View
-            style={[
-              styles.nearbyLoadingCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.loadingIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(34,197,94,0.10)"
-                    : "#F0FDF4",
-                },
-              ]}
-            >
-              <ActivityIndicator
-                size="small"
-                color={green}
-              />
-            </View>
+        .quick-action {
+          min-height: 92px;
+          border: 1px solid ${theme.border};
+          border-radius: 19px;
+          background: ${theme.card};
+          color: ${theme.text};
+          text-decoration: none;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          cursor: pointer;
+          font-size: 12px;
+          font-weight: 800;
+          transition: 0.2s ease;
+        }
 
-            <View
-              style={
-                styles.nearbyLoadingContent
+        .quick-action:hover {
+          transform: translateY(-3px);
+          border-color: rgba(34,197,94,0.35);
+        }
+
+        .quick-action svg {
+          color: ${GREEN};
+        }
+
+        /* ================= RESPONSIVE ================= */
+
+        @media (max-width: 900px) {
+          .radar-section {
+            grid-template-columns: 1fr;
+          }
+
+          .launch-card {
+            max-width: 540px;
+            margin: 0 auto;
+          }
+
+          .radar-wrapper {
+            max-width: 570px;
+          }
+
+          .store-list {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media (max-width: 650px) {
+          .radar-container {
+            padding: 20px 15px 105px;
+          }
+
+          .radar-header {
+            margin-bottom: 20px;
+          }
+
+          .header-title {
+            font-size: 34px;
+          }
+
+          .header-subtitle {
+            font-size: 13px;
+          }
+
+          .search-card {
+            min-height: 60px;
+            border-radius: 18px;
+            padding: 0 14px;
+          }
+
+          .radar-section {
+            gap: 18px;
+          }
+
+          .radar-wrapper {
+            width: 100%;
+          }
+
+          .category-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+          }
+
+          .radar-category {
+            width: 75px;
+          }
+
+          .category-label {
+            font-size: 9px;
+          }
+
+          .radar-center-button {
+            width: 78px;
+            height: 78px;
+          }
+
+          .radar-pulse {
+            width: 78px;
+            height: 78px;
+          }
+
+          .discovery-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .quick-grid {
+            grid-template-columns: repeat(2, 1fr);
+          }
+        }
+
+        @keyframes radarRotate {
+          from {
+            transform: rotate(0deg);
+          }
+
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
+        @keyframes radarPulse {
+          0% {
+            transform: translate(-50%, -50%) scale(0.55);
+            opacity: 0.8;
+          }
+
+          100% {
+            transform: translate(-50%, -50%) scale(4.2);
+            opacity: 0;
+          }
+        }
+
+        @keyframes livePulse {
+          0%,
+          100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+
+          50% {
+            opacity: 0.35;
+            transform: scale(0.7);
+          }
+        }
+      `}</style>
+
+      <main
+        className="radar-page"
+        style={{
+          background: theme.background,
+          color: theme.text,
+        }}
+      >
+        <div className="radar-container">
+
+          {/* =================================================
+              HEADER
+          ================================================= */}
+
+          <header className="radar-header">
+            <div>
+              <div className="brand-row">
+                <span className="brand-dot" />
+                <span className="brand-name">
+                  MARKETSEV
+                </span>
+              </div>
+
+              <h1 className="header-title">
+                Découvrez autour
+                <br />
+                de vous.
+              </h1>
+
+              <p className="header-subtitle">
+                Trouvez les produits et boutiques
+                disponibles près de votre position.
+              </p>
+            </div>
+
+            <button
+              className="theme-button"
+              onClick={() =>
+                setDarkMode((value) => !value)
               }
+              aria-label="Changer le thème"
+              title="Changer le thème"
             >
-              <Text
-                style={[
-                  styles.nearbyLoadingTitle,
-                  { color: text },
-                ]}
-              >
-                Recherche en cours
-              </Text>
-
-              <Text
-                style={[
-                  styles.nearbyLoadingText,
-                  { color: secondary },
-                ]}
-              >
-                Nous trouvons les boutiques
-                actives les plus proches de
-                votre position.
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* =====================================================
-            BOUTIQUES AUTOUR DE VOUS
-            ===================================================== */}
-
-        {locationDetected &&
-          !locationLoading && (
-            <View
-              style={styles.nearbySection}
-            >
-              <View
-                style={
-                  styles.nearbySectionHeader
-                }
-              >
-                <View
-                  style={
-                    styles.nearbyTitleContainer
-                  }
-                >
-                  <View
-                    style={[
-                      styles.nearbyTitleIcon,
-                      {
-                        backgroundColor:
-                          dark
-                            ? "rgba(34,197,94,0.10)"
-                            : "#F0FDF4",
-                      },
-                    ]}
-                  >
-                    <Navigation
-                      size={19}
-                      color={green}
-                      strokeWidth={2.1}
-                    />
-                  </View>
-
-                  <View>
-                    <Text
-                      style={[
-                        styles.sectionTitle,
-                        { color: text },
-                      ]}
-                    >
-                      À proximité
-                    </Text>
-
-                    <Text
-                      style={[
-                        styles.nearbySubtitle,
-                        { color: secondary },
-                      ]}
-                    >
-                      Boutiques les plus proches
-                    </Text>
-                  </View>
-                </View>
-
-                {nearbyStores.length >
-                  0 && (
-                  <View
-                    style={[
-                      styles.countBadge,
-                      {
-                        backgroundColor:
-                          dark
-                            ? "rgba(34,197,94,0.10)"
-                            : "#F0FDF4",
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.countBadgeText,
-                        { color: green },
-                      ]}
-                    >
-                      {nearbyStores.length}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {nearbyStores.length ===
-              0 ? (
-                <View
-                  style={[
-                    styles.emptyNearby,
-                    {
-                      backgroundColor: card,
-                      borderColor: border,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.emptyNearbyIcon,
-                      {
-                        backgroundColor:
-                          dark
-                            ? "rgba(34,197,94,0.10)"
-                            : "#F0FDF4",
-                      },
-                    ]}
-                  >
-                    <Compass
-                      size={25}
-                      color={green}
-                    />
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.emptyNearbyTitle,
-                      { color: text },
-                    ]}
-                  >
-                    Rien de localisé pour le moment
-                  </Text>
-
-                  <Text
-                    style={[
-                      styles.emptyNearbyText,
-                      { color: secondary },
-                    ]}
-                  >
-                    Les boutiques doivent avoir
-                    enregistré leur position pour
-                    apparaître sur le Radar.
-                  </Text>
-                </View>
+              {darkMode ? (
+                <Sparkles size={21} />
               ) : (
-                <View>
-                  {nearbyStores.map(
-                    (store, index) => {
-                      const locationParts =
-                        [
-                          store.quartier,
-                          store.commune,
-                          store.ville,
-                        ].filter(Boolean);
+                <Activity size={21} />
+              )}
+            </button>
+          </header>
+
+          {/* =================================================
+              SEARCH
+          ================================================= */}
+
+          <div className="search-card">
+            <div className="search-icon-box">
+              <Search size={20} />
+            </div>
+
+            <div className="search-content">
+              <span className="search-label">
+                Que cherchez-vous ?
+              </span>
+
+              <Link
+                href="/recherche"
+                className="search-link"
+              >
+                Rechercher autour de vous
+              </Link>
+            </div>
+
+            <ChevronRight
+              size={19}
+              color={theme.muted}
+            />
+          </div>
+
+          {/* =================================================
+              RADAR
+          ================================================= */}
+
+          <section className="radar-section">
+
+            <div>
+              <div className="radar-intro">
+                <div className="section-heading">
+                  <div className="section-icon">
+                    <RadarIcon size={20} />
+                  </div>
+
+                  <h2>Radar</h2>
+                </div>
+
+                <p className="section-subtitle">
+                  Explorez ce qui vous entoure
+                </p>
+
+                <div className="live-badge">
+                  <span className="live-dot" />
+                  EN DIRECT
+                </div>
+              </div>
+
+              <div
+                className="radar-wrapper"
+                key={pulseKey}
+              >
+                <div className="radar-circle">
+
+                  <div className="radar-grid-line-horizontal" />
+
+                  <div className="radar-grid-line-vertical" />
+
+                  <div className="radar-ring ring-1" />
+                  <div className="radar-ring ring-2" />
+                  <div className="radar-ring ring-3" />
+                  <div className="radar-ring ring-4" />
+
+                  <div className="radar-sweep" />
+
+                  <div className="radar-center-glow" />
+
+                  <div className="radar-pulse" />
+                  <div className="radar-pulse pulse-2" />
+                  <div className="radar-pulse pulse-3" />
+
+                  {radarCategories.map(
+                    (category) => {
+                      const Icon =
+                        category.icon;
 
                       return (
-                        <TouchableOpacity
-                          key={store.id}
-                          activeOpacity={0.84}
-                          onPress={() =>
-                            openStore(
-                              store.id
-                            )
-                          }
-                          style={[
-                            styles.storeCard,
-                            {
-                              backgroundColor:
-                                card,
-                              borderColor:
-                                border,
-                            },
-                          ]}
+                        <div
+                          key={category.label}
+                          className="radar-category"
+                          style={{
+                            left: category.left,
+                            top: category.top,
+                          }}
                         >
-                          {/* Rang */}
+                          <div className="category-icon">
+                            <Icon size={18} />
+                          </div>
 
-                          <View
-                            style={[
-                              styles.storeRank,
-                              {
-                                backgroundColor:
-                                  index === 0
-                                    ? green
-                                    : dark
-                                      ? "rgba(34,197,94,0.10)"
-                                      : "#F0FDF4",
-                              },
-                            ]}
-                          >
-                            {index === 0 ? (
-                              <Zap
-                                size={13}
-                                color="#FFFFFF"
-                                fill="#FFFFFF"
-                              />
-                            ) : (
-                              <Text
-                                style={[
-                                  styles.storeRankText,
-                                  {
-                                    color:
-                                      green,
-                                  },
-                                ]}
-                              >
-                                {index + 1}
-                              </Text>
-                            )}
-                          </View>
-
-                          {/* Image */}
-
-                          <View
-                            style={[
-                              styles.storeImageContainer,
-                              {
-                                backgroundColor:
-                                  dark
-                                    ? "#16261D"
-                                    : "#F3F7F4",
-                              },
-                            ]}
-                          >
-                            {store.image ? (
-                              <Image
-                                source={{
-                                  uri: store.image,
-                                }}
-                                style={
-                                  styles.storeImage
-                                }
-                              />
-                            ) : (
-                              <Store
-                                size={24}
-                                color={
-                                  secondary
-                                }
-                                strokeWidth={1.8}
-                              />
-                            )}
-                          </View>
-
-                          {/* Infos */}
-
-                          <View
-                            style={
-                              styles.storeInfo
-                            }
-                          >
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                styles.storeName,
-                                { color: text },
-                              ]}
-                            >
-                              {
-                                store.nom_boutique
-                              }
-                            </Text>
-
-                            <View
-                              style={
-                                styles.activeRow
-                              }
-                            >
-                              <View
-                                style={[
-                                  styles.activeDot,
-                                  {
-                                    backgroundColor:
-                                      green,
-                                  },
-                                ]}
-                              />
-
-                              <Text
-                                style={[
-                                  styles.activeText,
-                                  {
-                                    color:
-                                      secondary,
-                                  },
-                                ]}
-                              >
-                                Active maintenant
-                              </Text>
-                            </View>
-
-                            <View
-                              style={
-                                styles.storeLocationRow
-                              }
-                            >
-                              <MapPin
-                                size={12}
-                                color={
-                                  secondary
-                                }
-                                strokeWidth={2}
-                              />
-
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  styles.storeLocation,
-                                  {
-                                    color:
-                                      secondary,
-                                  },
-                                ]}
-                              >
-                                {locationParts.length >
-                                0
-                                  ? locationParts.join(
-                                      ", "
-                                    )
-                                  : "Localisation disponible"}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {/* Distance */}
-
-                          <View
-                            style={
-                              styles.distanceContainer
-                            }
-                          >
-                            <Text
-                              style={[
-                                styles.distance,
-                                {
-                                  color: green,
-                                },
-                              ]}
-                            >
-                              {formatDistance(
-                                store.distanceKm
-                              )}
-                            </Text>
-
-                            <ChevronRight
-                              size={17}
-                              color={
-                                secondary
-                              }
-                            />
-                          </View>
-                        </TouchableOpacity>
+                          <span className="category-label">
+                            {category.label}
+                          </span>
+                        </div>
                       );
                     }
                   )}
-                </View>
+
+                  <button
+                    className="radar-center-button"
+                    onClick={detectNearbyStores}
+                    disabled={locationLoading}
+                  >
+                    {locationLoading ? (
+                      <Activity
+                        size={25}
+                        className="spin"
+                      />
+                    ) : (
+                      <UserRound size={25} />
+                    )}
+
+                    <span>
+                      {locationLoading
+                        ? "Recherche..."
+                        : "Moi"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* =================================================
+                LANCEMENT
+            ================================================= */}
+
+            <aside className="launch-card">
+              <div className="launch-icon">
+                <Crosshair size={26} />
+              </div>
+
+              {!locationDetected ? (
+                <>
+                  <h3>
+                    Lancez le Radar
+                  </h3>
+
+                  <p>
+                    Touchez « Moi » pour découvrir
+                    les boutiques proches de votre
+                    position.
+                  </p>
+
+                  <button
+                    className="launch-button"
+                    onClick={detectNearbyStores}
+                    disabled={locationLoading}
+                  >
+                    {locationLoading ? (
+                      <>
+                        <Activity
+                          size={18}
+                          className="spin"
+                        />
+                        Détection...
+                      </>
+                    ) : (
+                      <>
+                        <MapPin size={18} />
+                        Détecter ma position
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3>
+                    Position détectée
+                  </h3>
+
+                  <p>
+                    Le Radar recherche maintenant
+                    les boutiques actives situées
+                    autour de vous.
+                  </p>
+
+                  <button
+                    className="launch-button"
+                    onClick={refreshRadar}
+                    disabled={locationLoading}
+                  >
+                    <RadarIcon size={18} />
+                    Actualiser le Radar
+                  </button>
+                </>
               )}
-            </View>
-          )}
 
-        {/* =====================================================
-            DÉCOUVRIR
-            ===================================================== */}
+              {locationError && (
+                <div className="error-box">
+                  {locationError}
+                </div>
+              )}
+            </aside>
+          </section>
 
-        <View
-          style={[
-            styles.discoveryCard,
-            {
-              backgroundColor: dark
-                ? "#0C2416"
-                : "#F0FDF4",
-              borderColor: dark
-                ? "#174B2B"
-                : "#DCFCE7",
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.discoveryIcon,
-              {
-                backgroundColor: dark
-                  ? "rgba(34,197,94,0.14)"
-                  : "#FFFFFF",
-              },
-            ]}
-          >
-            <Compass
-              size={22}
-              color={green}
-              strokeWidth={2.1}
-            />
-          </View>
+          {/* =================================================
+              BOUTIQUES PROCHES
+          ================================================= */}
 
-          <View
-            style={styles.discoveryContent}
-          >
-            <Text
-              style={[
-                styles.discoveryTitle,
-                { color: text },
-              ]}
-            >
-              Découvrez autour de vous
-            </Text>
+          <section className="nearby-section">
 
-            <Text
-              style={[
-                styles.discoveryText,
-                { color: secondary },
-              ]}
-            >
-              Explorez les produits, boutiques et
-              catégories disponibles près de vous.
-            </Text>
-          </View>
+            <div className="nearby-header">
+              <div className="nearby-title-area">
+                <div className="section-icon">
+                  <Store size={19} />
+                </div>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={goToNearby}
-            style={[
-              styles.discoveryButton,
-              { backgroundColor: green },
-            ]}
-          >
-            <ChevronRight
-              size={19}
-              color="#FFFFFF"
-            />
-          </TouchableOpacity>
-        </View>
+                <div>
+                  <h2>
+                    À proximité
+                  </h2>
 
-        {/* =====================================================
-            LOCATION CARD
-            ===================================================== */}
+                  <p>
+                    Boutiques les plus proches
+                  </p>
+                </div>
+              </div>
 
-        {!locationDetected && (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={goToNearby}
-            style={[
-              styles.locationCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.locationIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(34,197,94,0.10)"
-                    : "#F0FDF4",
-                },
-              ]}
-            >
-              <MapPin
-                size={22}
-                color={green}
-                strokeWidth={2.1}
-              />
-            </View>
+              <div className="count-badge">
+                {nearbyStores.length}
+              </div>
+            </div>
 
-            <View
-              style={styles.locationContent}
-            >
-              <Text
-                style={[
-                  styles.locationTitle,
-                  { color: text },
-                ]}
-              >
+            {locationLoading ? (
+              <div className="empty-card">
+                <div className="empty-icon">
+                  <Activity
+                    size={25}
+                    className="spin"
+                  />
+                </div>
+
+                <h3>
+                  Recherche en cours...
+                </h3>
+
+                <p>
+                  MarketSev recherche les boutiques
+                  actives proches de votre position.
+                </p>
+              </div>
+            ) : nearbyStores.length > 0 ? (
+              <div className="store-list">
+                {nearbyStores.map(
+                  (store, index) => {
+                    const location =
+                      [
+                        store.quartier,
+                        store.commune,
+                        store.ville,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") ||
+                      "Localisation non précisée";
+
+                    return (
+                      <Link
+                        key={store.id}
+                        href={`/boutiques/${store.id}`}
+                        className="store-card"
+                      >
+                        <div className="rank-box">
+                          {index === 0 ? (
+                            <Zap size={15} />
+                          ) : (
+                            index + 1
+                          )}
+                        </div>
+
+                        {store.image ? (
+                          <img
+                            src={store.image}
+                            alt={
+                              store.nom_boutique
+                            }
+                            className="store-image"
+                          />
+                        ) : (
+                          <div className="store-placeholder">
+                            <Store size={23} />
+                          </div>
+                        )}
+
+                        <div className="store-info">
+                          <div className="store-name">
+                            {store.nom_boutique}
+                          </div>
+
+                          <div className="store-active">
+                            <span className="active-dot" />
+                            Active maintenant
+                          </div>
+
+                          <div className="store-location">
+                            {location}
+                          </div>
+
+                          <div className="store-distance">
+                            {formatDistance(
+                              store.distanceKm
+                            )}
+                          </div>
+                        </div>
+
+                        <ChevronRight
+                          className="store-arrow"
+                          size={19}
+                        />
+                      </Link>
+                    );
+                  }
+                )}
+              </div>
+            ) : (
+              <div className="empty-card">
+                <div className="empty-icon">
+                  <MapPin size={25} />
+                </div>
+
+                <h3>
+                  Rien de localisé pour le moment
+                </h3>
+
+                <p>
+                  Lancez le Radar pour rechercher
+                  les boutiques actives autour de
+                  votre position.
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* =================================================
+              DISCOVERY
+          ================================================= */}
+
+          <section className="discovery-grid">
+
+            <div className="discovery-card green">
+              <div className="discovery-card-icon">
+                <Compass size={22} />
+              </div>
+
+              <h3>
+                Découvrez autour de vous
+              </h3>
+
+              <p>
+                Explorez les produits, boutiques
+                et catégories disponibles près de
+                votre position.
+              </p>
+            </div>
+
+            <div className="discovery-card blue">
+              <div className="discovery-card-icon">
+                <MapPin size={22} />
+              </div>
+
+              <h3>
                 Explorer autour de moi
-              </Text>
+              </h3>
 
-              <Text
-                style={[
-                  styles.locationDescription,
-                  { color: secondary },
-                ]}
-              >
-                Active la détection pour voir les
-                boutiques proches de ta position.
-              </Text>
-            </View>
+              <p>
+                Activez la détection pour voir les
+                boutiques proches de votre position.
+              </p>
+            </div>
 
-            <ChevronRight
-              size={20}
-              color={secondary}
-            />
-          </TouchableOpacity>
-        )}
+          </section>
 
-        {/* =====================================================
-            ACTIONS RAPIDES
-            ===================================================== */}
+          {/* =================================================
+              QUICK ACTIONS
+          ================================================= */}
 
-        <View
-          style={styles.quickHeader}
-        >
-          <View>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: text },
-              ]}
-            >
+          <section className="quick-section">
+
+            <h2 className="quick-title">
               Accès rapide
-            </Text>
+            </h2>
 
-            <Text
-              style={[
-                styles.quickHeaderText,
-                { color: secondary },
-              ]}
-            >
-              Accédez directement à l'essentiel
-            </Text>
-          </View>
-        </View>
+            <div className="quick-grid">
 
-        <View style={styles.quickGrid}>
-          {/* PRODUITS */}
-
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={goToSearch}
-            style={[
-              styles.quickCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.quickIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(37,99,235,0.12)"
-                    : "#EFF6FF",
-                },
-              ]}
-            >
-              <ShoppingBag
-                size={21}
-                color={blue}
-                strokeWidth={2}
-              />
-            </View>
-
-            <View
-              style={styles.quickTextBlock}
-            >
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: text },
-                ]}
+              <Link
+                href="/produits"
+                className="quick-action"
               >
-                Produits
-              </Text>
+                <PackageOpen size={22} />
+                <span>Produits</span>
+              </Link>
 
-              <Text
-                style={[
-                  styles.quickDescription,
-                  { color: secondary },
-                ]}
+              <Link
+                href="/boutiques"
+                className="quick-action"
               >
-                Trouver un produit
-              </Text>
-            </View>
+                <Store size={22} />
+                <span>Boutiques</span>
+              </Link>
 
-            <ChevronRight
-              size={17}
-              color={secondary}
-            />
-          </TouchableOpacity>
-
-          {/* BOUTIQUES */}
-
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={() =>
-              router.push("/stores")
-            }
-            style={[
-              styles.quickCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.quickIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(34,197,94,0.10)"
-                    : "#F0FDF4",
-                },
-              ]}
-            >
-              <Store
-                size={21}
-                color={green}
-                strokeWidth={2}
-              />
-            </View>
-
-            <View
-              style={styles.quickTextBlock}
-            >
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: text },
-                ]}
+              <Link
+                href="/favoris"
+                className="quick-action"
               >
-                Boutiques
-              </Text>
+                <Sparkles size={22} />
+                <span>Favoris</span>
+              </Link>
 
-              <Text
-                style={[
-                  styles.quickDescription,
-                  { color: secondary },
-                ]}
+              <button
+                className="quick-action"
+                onClick={refreshRadar}
+                disabled={locationLoading}
               >
-                Explorer les boutiques
-              </Text>
-            </View>
+                <RadarIcon size={22} />
+                <span>Actualiser</span>
+              </button>
 
-            <ChevronRight
-              size={17}
-              color={secondary}
-            />
-          </TouchableOpacity>
+            </div>
+          </section>
 
-          {/* FAVORIS */}
+        </div>
+      </main>
 
-         <TouchableOpacity
-  activeOpacity={0.82}
-  onPress={() =>
-    router.push("/favorites")
-  }
-            style={[
-              styles.quickCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.quickIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(239,68,68,0.10)"
-                    : "#FEF2F2",
-                },
-              ]}
-            >
-              <Heart
-                size={21}
-                color="#EF4444"
-                strokeWidth={2}
-              />
-            </View>
+      <style jsx global>{`
+        .spin {
+          animation: marketsevSpin 1s linear infinite;
+        }
 
-            <View
-              style={styles.quickTextBlock}
-            >
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: text },
-                ]}
-              >
-                Favoris
-              </Text>
+        @keyframes marketsevSpin {
+          from {
+            transform: rotate(0deg);
+          }
 
-              <Text
-                style={[
-                  styles.quickDescription,
-                  { color: secondary },
-                ]}
-              >
-                Voir mes favoris
-              </Text>
-            </View>
-
-            <ChevronRight
-              size={17}
-              color={secondary}
-            />
-          </TouchableOpacity>
-
-          {/* RADAR */}
-
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={() => {
-              pulse1.setValue(0);
-              pulse2.setValue(0);
-              pulse3.setValue(0);
-
-              if (locationDetected) {
-                findNearbyStores();
-              }
-            }}
-            style={[
-              styles.quickCard,
-              {
-                backgroundColor: card,
-                borderColor: border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.quickIcon,
-                {
-                  backgroundColor: dark
-                    ? "rgba(37,99,235,0.12)"
-                    : "#EFF6FF",
-                },
-              ]}
-            >
-              <RotateCcw
-                size={21}
-                color={blue}
-                strokeWidth={2}
-              />
-            </View>
-
-            <View
-              style={styles.quickTextBlock}
-            >
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: text },
-                ]}
-              >
-                Actualiser
-              </Text>
-
-              <Text
-                style={[
-                  styles.quickDescription,
-                  { color: secondary },
-                ]}
-              >
-                Relancer le Radar
-              </Text>
-            </View>
-
-            <ChevronRight
-              size={17}
-              color={secondary}
-            />
-          </TouchableOpacity>
-        </View>
-
-        <View style={{ height: 32 }} />
-      </ScrollView>
-    </View>
+          to {
+            transform: rotate(360deg);
+          }
+        }
+      `}</style>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 42,
-  },
-
-  /* ==========================================================
-     HEADER
-     ========================================================== */
-
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 18,
-  },
-
-  headerText: {
-    flex: 1,
-    paddingRight: 12,
-  },
-
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 9,
-  },
-
-  brandDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    marginRight: 7,
-  },
-
-  brand: {
-    fontSize: 12,
-    fontWeight: "900",
-    letterSpacing: 1.7,
-  },
-
-  title: {
-    fontSize: 30,
-    fontWeight: "900",
-    lineHeight: 34,
-    letterSpacing: -0.7,
-  },
-
-  subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 9,
-  },
-
-  headerLocationButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  /* ==========================================================
-     SEARCH
-     ========================================================== */
-
-  searchBox: {
-    minHeight: 64,
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 23,
-  },
-
-  searchIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  searchContent: {
-    flex: 1,
-    marginLeft: 11,
-  },
-
-  searchText: {
-    fontSize: 14,
-    fontWeight: "800",
-    marginBottom: 2,
-  },
-
-  searchHint: {
-    fontSize: 11,
-  },
-
-  /* ==========================================================
-     RADAR INTRO
-     ========================================================== */
-
-  radarIntro: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
-    paddingHorizontal: 2,
-  },
-
-  radarTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-  },
-
-  radarDescription: {
-    fontSize: 11,
-    marginTop: 3,
-  },
-
-  liveBadge: {
-    height: 29,
-    borderRadius: 15,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
-  },
-
-  liveText: {
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-
-  /* ==========================================================
-     RADAR
-     ========================================================== */
-
-  radarContainer: {
-    alignSelf: "center",
-    position: "relative",
-    marginTop: 1,
-    marginBottom: 3,
-  },
-
-  radarBackground: {
-    position: "absolute",
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-
-  circle: {
-    position: "absolute",
-    borderWidth: 1,
-    borderRadius: 999,
-  },
-
-  pulse: {
-    position: "absolute",
-    borderWidth: 2,
-    borderRadius: 999,
-  },
-
-  sweep: {
-    position: "absolute",
-    width: 2,
-    transformOrigin: "bottom",
-  },
-
-  categoryPosition: {
-    position: "absolute",
-    width: 68,
-    alignItems: "center",
-    zIndex: 10,
-  },
-
-  categoryCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  categoryText: {
-    fontSize: 9,
-    fontWeight: "800",
-    marginTop: 4,
-    paddingHorizontal: 3,
-    textAlign: "center",
-  },
-
-  centerPerson: {
-    position: "absolute",
-    left: CENTER - 44,
-    top: CENTER - 44,
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 20,
-    elevation: 9,
-    shadowOpacity: 0.23,
-    shadowRadius: 13,
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
-  },
-
-  centerInner: {
-    width: 45,
-    height: 45,
-    borderRadius: 23,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-
-  centerText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  /* ==========================================================
-     RADAR ACTION
-     ========================================================== */
-
-  radarAction: {
-    minHeight: 72,
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-    marginBottom: 22,
-  },
-
-  radarActionIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  radarActionContent: {
-    flex: 1,
-    marginLeft: 11,
-    marginRight: 8,
-  },
-
-  radarActionTitle: {
-    fontSize: 13,
-    fontWeight: "900",
-    marginBottom: 3,
-  },
-
-  radarActionText: {
-    fontSize: 10,
-    lineHeight: 15,
-  },
-
-  /* ==========================================================
-     NEARBY
-     ========================================================== */
-
-  nearbySection: {
-    marginTop: 8,
-    marginBottom: 22,
-  },
-
-  nearbySectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-
-  nearbyTitleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-
-  nearbyTitleIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
-  },
-
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-  },
-
-  nearbySubtitle: {
-    fontSize: 10,
-    marginTop: 3,
-  },
-
-  countBadge: {
-    minWidth: 32,
-    height: 29,
-    borderRadius: 15,
-    paddingHorizontal: 9,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  countBadgeText: {
-    fontSize: 11,
-    fontWeight: "900",
-  },
-
-  storeCard: {
-    minHeight: 88,
-    borderRadius: 17,
-    borderWidth: 1,
-    marginBottom: 9,
-    padding: 9,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  storeRank: {
-    width: 25,
-    height: 25,
-    borderRadius: 9,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 7,
-  },
-
-  storeRankText: {
-    fontSize: 10,
-    fontWeight: "900",
-  },
-
-  storeImageContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    overflow: "hidden",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
-  },
-
-  storeImage: {
-    width: "100%",
-    height: "100%",
-  },
-
-  storeInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-
-  storeName: {
-    fontSize: 13,
-    fontWeight: "900",
-    marginBottom: 5,
-  },
-
-  activeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 5,
-  },
-
-  activeText: {
-    fontSize: 9,
-    fontWeight: "700",
-  },
-
-  storeLocationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    minWidth: 0,
-  },
-
-  storeLocation: {
-    flex: 1,
-    fontSize: 9,
-    marginLeft: 4,
-  },
-
-  distanceContainer: {
-    alignItems: "flex-end",
-    justifyContent: "center",
-    marginLeft: 6,
-    minWidth: 51,
-  },
-
-  distance: {
-    fontSize: 10,
-    fontWeight: "900",
-    textAlign: "right",
-    marginBottom: 4,
-  },
-
-  /* ==========================================================
-     LOADING
-     ========================================================== */
-
-  nearbyLoadingCard: {
-    minHeight: 82,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-    marginBottom: 22,
-  },
-
-  loadingIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  nearbyLoadingContent: {
-    flex: 1,
-    marginLeft: 11,
-  },
-
-  nearbyLoadingTitle: {
-    fontSize: 13,
-    fontWeight: "900",
-    marginBottom: 4,
-  },
-
-  nearbyLoadingText: {
-    fontSize: 10,
-    lineHeight: 15,
-  },
-
-  /* ==========================================================
-     EMPTY
-     ========================================================== */
-
-  emptyNearby: {
-    minHeight: 165,
-    borderRadius: 18,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 21,
-  },
-
-  emptyNearbyIcon: {
-    width: 51,
-    height: 51,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-
-  emptyNearbyTitle: {
-    fontSize: 13,
-    fontWeight: "900",
-    textAlign: "center",
-    marginBottom: 6,
-  },
-
-  emptyNearbyText: {
-    fontSize: 10,
-    lineHeight: 16,
-    textAlign: "center",
-    maxWidth: 290,
-  },
-
-  /* ==========================================================
-     DISCOVERY
-     ========================================================== */
-
-  discoveryCard: {
-    minHeight: 91,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 17,
-  },
-
-  discoveryIcon: {
-    width: 45,
-    height: 45,
-    borderRadius: 15,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  discoveryContent: {
-    flex: 1,
-    marginLeft: 11,
-    marginRight: 8,
-  },
-
-  discoveryTitle: {
-    fontSize: 13,
-    fontWeight: "900",
-    marginBottom: 4,
-  },
-
-  discoveryText: {
-    fontSize: 10,
-    lineHeight: 15,
-  },
-
-  discoveryButton: {
-    width: 35,
-    height: 35,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  /* ==========================================================
-     LOCATION
-     ========================================================== */
-
-  locationCard: {
-    minHeight: 81,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 22,
-  },
-
-  locationIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 11,
-  },
-
-  locationContent: {
-    flex: 1,
-  },
-
-  locationTitle: {
-    fontSize: 14,
-    fontWeight: "900",
-    marginBottom: 4,
-  },
-
-  locationDescription: {
-    fontSize: 10,
-    lineHeight: 15,
-  },
-
-  /* ==========================================================
-     QUICK ACTIONS
-     ========================================================== */
-
-  quickHeader: {
-    marginBottom: 11,
-  },
-
-  quickHeaderText: {
-    fontSize: 10,
-    marginTop: 3,
-  },
-
-  quickGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-
-  quickCard: {
-    width: "48.3%",
-    minHeight: 112,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 11,
-  },
-
-  quickIcon: {
-    width: 41,
-    height: 41,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-
-  quickTextBlock: {
-    flex: 1,
-  },
-
-  quickTitle: {
-    fontSize: 13,
-    fontWeight: "900",
-    marginBottom: 3,
-  },
-
-  quickDescription: {
-    fontSize: 10,
-    lineHeight: 14,
-  },
-});

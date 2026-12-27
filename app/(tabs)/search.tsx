@@ -1,22 +1,14 @@
+"use client";
+
 import React, {
   useEffect,
   useMemo,
   useState,
 } from "react";
 
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  FlatList,
-  ScrollView,
-  Image,
-} from "react-native";
-
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import Image from "next/image";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import {
   Search,
@@ -27,99 +19,477 @@ import {
   X,
   Package,
   Camera,
-} from "lucide-react-native";
+  MapPin,
+  Store,
+} from "lucide-react";
 
-import {
-  router,
-  useLocalSearchParams,
-} from "expo-router";
+import { supabase } from "../../lib/supabase";
 
-import { supabase } from "../../services/supabase";
+type Product = {
+  id: number | string;
+  nom?: string | null;
+  description?: string | null;
+  image1?: string | null;
+  image2?: string | null;
+  image3?: string | null;
+  prix?: number | string | null;
+  prix_cdf?: number | string | null;
+  devise?: string | null;
+  categorie?: string | null;
+  category?: string | null;
+  sous_categorie?: string | null;
+  created_at?: string | null;
+  store_id?: number | string | null;
 
-import ProductCard from "../../components/ProductCard";
+  shop_name?: string | null;
+  city?: string | null;
+  commune?: string | null;
+  quartier?: string | null;
 
-import {
-  intelligentSearch,
-} from "../../services/intelligentSearch";
+  store_info?: {
+    id?: number;
+    nom_boutique?: string;
+    image?: string | null;
+    ville?: string;
+    commune?: string;
+    quartier?: string;
+  } | null;
 
+  [key: string]: any;
+};
 
-export default function SearchScreen() {
+const HISTORY_KEY = "search_history";
+const RECENT_KEY = "recent_products";
 
-  /*
-  ==========================================================
-  PARAMÈTRES DE NAVIGATION
-  ==========================================================
+const frequentSearches = [
+  "Téléphones",
+  "Samsung",
+  "iPhone",
+  "Ordinateurs",
+  "Télévisions",
+  "Chaussures",
+  "Mode",
+  "Alimentation",
+];
 
-  /search?category=Téléphones
+function getProductName(product: Product) {
+  return String(product.nom || "Produit");
+}
 
-  ou
+function getProductImage(product: Product) {
+  return (
+    product.image1 ||
+    product.image2 ||
+    product.image3 ||
+    ""
+  );
+}
 
-  /search?q=Samsung
+function getStoreName(product: Product) {
+  return (
+    product.shop_name ||
+    product.store_info?.nom_boutique ||
+    "Boutique"
+  );
+}
 
-  ==========================================================
-  */
+function getCity(product: Product) {
+  return (
+    product.city ||
+    product.store_info?.ville ||
+    "RDC"
+  );
+}
 
-  const params =
-    useLocalSearchParams<{
-      category?: string | string[];
-      q?: string | string[];
-    }>();
+function normalizeText(value: unknown) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
 
+function getSearchText(product: Product) {
+  return normalizeText(
+    [
+      product.nom,
+      product.description,
+      product.categorie,
+      product.category,
+      product.sous_categorie,
+      product.shop_name,
+      product.city,
+      product.commune,
+      product.quartier,
+    ].join(" ")
+  );
+}
 
-  /*
-  ==========================================================
-  ÉTATS
-  ==========================================================
-  */
+/*
+============================================================
+RECHERCHE INTELLIGENTE
+============================================================
+*/
 
-  const [
-    loading,
-    setLoading,
-  ] = useState(true);
+function intelligentSearch(
+  products: Product[],
+  query: string
+) {
+  const cleanQuery = normalizeText(query);
 
-  const [
-    searchText,
-    setSearchText,
-  ] = useState("");
+  if (!cleanQuery) {
+    return [];
+  }
 
-  const [
-    products,
-    setProducts,
-  ] = useState<any[]>([]);
+  const terms = cleanQuery
+    .split(/\s+/)
+    .filter(Boolean);
 
-  const [
-    history,
-    setHistory,
-  ] = useState<string[]>([]);
+  const categoryAliases: Record<string, string[]> = {
+    telephone: [
+      "telephone",
+      "telephones",
+      "smartphone",
+      "phone",
+      "iphone",
+      "samsung",
+      "tecno",
+      "infinix",
+      "xiaomi",
+      "android",
+    ],
 
-  const [
-    recentProducts,
-    setRecentProducts,
-  ] = useState<any[]>([]);
+    ordinateur: [
+      "ordinateur",
+      "ordinateurs",
+      "laptop",
+      "pc",
+      "computer",
+      "macbook",
+    ],
 
-  const [
-    showResults,
-    setShowResults,
-  ] = useState(false);
+    mode: [
+      "mode",
+      "vetement",
+      "vetements",
+      "habit",
+      "habits",
+      "chemise",
+      "pantalon",
+      "robe",
+      "tshirt",
+      "t-shirt",
+    ],
 
+    chaussure: [
+      "chaussure",
+      "chaussures",
+      "basket",
+      "baskets",
+      "sandale",
+      "sandales",
+    ],
 
-  /*
-  ==========================================================
-  RECHERCHES FRÉQUENTES
-  ==========================================================
-  */
+    alimentation: [
+      "alimentation",
+      "nourriture",
+      "restaurant",
+      "patisserie",
+      "gateau",
+      "pain",
+      "boisson",
+    ],
 
-  const frequentSearches = [
-    "Téléphones",
-    "Samsung",
-    "iPhone",
-    "Ordinateurs",
-    "Télévisions",
-    "Chaussures",
-    "Mode",
-    "Alimentation",
-  ];
+    television: [
+      "television",
+      "televisions",
+      "tv",
+      "smart tv",
+    ],
 
+    maison: [
+      "maison",
+      "meuble",
+      "meubles",
+      "frigo",
+      "refrigerateur",
+      "canape",
+      "table",
+      "chaise",
+    ],
+
+    electronique: [
+      "electronique",
+      "ecouteur",
+      "ecouteurs",
+      "casque",
+      "chargeur",
+      "ordinateur",
+    ],
+
+    sac: [
+      "sac",
+      "sacs",
+      "sacoche",
+      "sacoches",
+    ],
+
+    beaute: [
+      "beaute",
+      "parfum",
+      "cosmetique",
+      "maquillage",
+    ],
+  };
+
+  const expandedTerms = new Set<string>(terms);
+
+  for (const term of terms) {
+    Object.values(categoryAliases).forEach((aliases) => {
+      if (aliases.includes(term)) {
+        aliases.forEach((alias) =>
+          expandedTerms.add(alias)
+        );
+      }
+    });
+  }
+
+  return products
+    .map((product) => {
+      const text = getSearchText(product);
+
+      let score = 0;
+
+      const name = normalizeText(product.nom);
+      const category = normalizeText(
+        product.categorie ||
+          product.category ||
+          product.sous_categorie
+      );
+      const shop = normalizeText(
+        getStoreName(product)
+      );
+
+      /*
+      ------------------------------------------------------
+      CORRESPONDANCE DES MOTS
+      ------------------------------------------------------
+      */
+
+      terms.forEach((term) => {
+        if (!term) return;
+
+        if (name === term) {
+          score += 100;
+        } else if (name.startsWith(term)) {
+          score += 70;
+        } else if (name.includes(term)) {
+          score += 50;
+        }
+
+        if (category.includes(term)) {
+          score += 35;
+        }
+
+        if (shop.includes(term)) {
+          score += 20;
+        }
+
+        if (text.includes(term)) {
+          score += 10;
+        }
+      });
+
+      /*
+      ------------------------------------------------------
+      ALIAS CATÉGORIES
+      ------------------------------------------------------
+      */
+
+      expandedTerms.forEach((term) => {
+        if (text.includes(term)) {
+          score += 2;
+        }
+      });
+
+      /*
+      ------------------------------------------------------
+      TOUS LES TERMES DOIVENT ÊTRE REPRÉSENTÉS
+      ------------------------------------------------------
+      */
+
+      const allTermsMatch = terms.every(
+        (term) => text.includes(term)
+      );
+
+      if (allTermsMatch && terms.length > 1) {
+        score += 60;
+      }
+
+      return {
+        product,
+        score,
+      };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+
+      const dateA = new Date(
+        a.product.created_at || 0
+      ).getTime();
+
+      const dateB = new Date(
+        b.product.created_at || 0
+      ).getTime();
+
+      return dateB - dateA;
+    })
+    .map((item) => item.product);
+}
+
+/*
+============================================================
+PRIX
+============================================================
+*/
+
+function formatNumber(value: unknown) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return "";
+  }
+
+  return new Intl.NumberFormat("fr-FR").format(
+    number
+  );
+}
+
+function formatPrice(product: Product) {
+  const usd = Number(product.prix);
+  const cdf = Number(product.prix_cdf);
+
+  if (
+    Number.isFinite(usd) &&
+    usd > 0
+  ) {
+    return `$${formatNumber(usd)}`;
+  }
+
+  if (
+    Number.isFinite(cdf) &&
+    cdf > 0
+  ) {
+    return `${formatNumber(cdf)} FC`;
+  }
+
+  return "Prix non indiqué";
+}
+
+/*
+============================================================
+IMAGE
+============================================================
+*/
+
+function ProductImage({
+  product,
+  className = "",
+}: {
+  product: Product;
+  className?: string;
+}) {
+  const src = getProductImage(product);
+
+  if (!src) {
+    return (
+      <div
+        className={`flex items-center justify-center bg-slate-100 ${className}`}
+      >
+        <Package
+          size={30}
+          className="text-slate-400"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={getProductName(product)}
+      className={`object-cover ${className}`}
+    />
+  );
+}
+
+/*
+============================================================
+CARTE PRODUIT
+============================================================
+*/
+
+function ProductCard({
+  product,
+}: {
+  product: Product;
+}) {
+  return (
+    <Link
+      href={`/produits/${product.id}`}
+      className="block overflow-hidden rounded-[18px] border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-md"
+    >
+      <ProductImage
+        product={product}
+        className="h-40 w-full"
+      />
+
+      <div className="p-3">
+        <h3 className="truncate text-[14px] font-bold text-slate-900">
+          {getProductName(product)}
+        </h3>
+
+        <p className="mt-1 truncate text-[11px] text-slate-500">
+          {getStoreName(product)}
+        </p>
+
+        <p className="mt-2 text-[14px] font-extrabold text-green-500">
+          {formatPrice(product)}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+/*
+============================================================
+PAGE RECHERCHE
+============================================================
+*/
+
+export default function RecherchePage() {
+  const searchParams = useSearchParams();
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [searchText, setSearchText] =
+    useState("");
+
+  const [products, setProducts] =
+    useState<Product[]>([]);
+
+  const [history, setHistory] =
+    useState<string[]>([]);
+
+  const [recentProducts, setRecentProducts] =
+    useState<Product[]>([]);
+
+  const [showResults, setShowResults] =
+    useState(false);
 
   /*
   ==========================================================
@@ -128,119 +498,45 @@ export default function SearchScreen() {
   */
 
   useEffect(() => {
-
     loadProducts();
     loadHistory();
     loadRecentProducts();
-
   }, []);
-
 
   /*
   ==========================================================
-  PARAMÈTRES DE RECHERCHE
+  PARAMÈTRES URL
   ==========================================================
   */
 
   useEffect(() => {
+    const q =
+      searchParams.get("q") || "";
 
-    let value = "";
+    const category =
+      searchParams.get("category") || "";
 
-    /*
-    --------------------------------------------------------
-    PRIORITÉ À q
-    --------------------------------------------------------
-    */
-
-    if (
-      Array.isArray(params.q)
-    ) {
-
-      value =
-        params.q[0] || "";
-
-    } else if (
-      params.q
-    ) {
-
-      value =
-        params.q;
-
-    }
-
-
-    /*
-    --------------------------------------------------------
-    SINON category
-    --------------------------------------------------------
-    */
-
-    if (!value) {
-
-      if (
-        Array.isArray(
-          params.category
-        )
-      ) {
-
-        value =
-          params.category[0] ||
-          "";
-
-      } else {
-
-        value =
-          params.category ||
-          "";
-
-      }
-
-    }
-
-
-    value =
-      String(
-        value
-      ).trim();
-
+    const value =
+      q.trim() || category.trim();
 
     if (!value) {
       return;
     }
 
-
-    setSearchText(
-      value
-    );
-
-    setShowResults(
-      true
-    );
-
-  }, [
-    params.q,
-    params.category,
-  ]);
-
+    setSearchText(value);
+    setShowResults(true);
+  }, [searchParams]);
 
   /*
   ==========================================================
-  CHARGER UNIQUEMENT LES PRODUITS DES BOUTIQUES ACTIVES
+  CHARGER LES PRODUITS DES BOUTIQUES ACTIVES
   ==========================================================
   */
 
   async function loadProducts() {
-
     setLoading(true);
 
     try {
-
-      /*
-      --------------------------------------------------------
-      BOUTIQUES ACTIVES
-      --------------------------------------------------------
-      */
-
       const {
         data: activeStores,
         error: activeStoresError,
@@ -248,81 +544,36 @@ export default function SearchScreen() {
         "get_active_store_ids"
       );
 
-
       console.log(
         "BOUTIQUES ACTIVES RECHERCHE :",
         activeStores
       );
 
-
-      console.log(
-        "ERREUR BOUTIQUES ACTIVES RECHERCHE :",
-        activeStoresError
-      );
-
-
-      if (
-        activeStoresError
-      ) {
-
-        console.log(
-          "ERREUR RPC BOUTIQUES ACTIVES :",
+      if (activeStoresError) {
+        console.error(
+          "ERREUR BOUTIQUES ACTIVES :",
           activeStoresError
         );
 
         setProducts([]);
-
         return;
       }
 
-
-      /*
-      --------------------------------------------------------
-      EXTRAIRE LES IDS
-      --------------------------------------------------------
-      */
-
       const activeStoreIds =
         (activeStores || [])
-          .map(
-            (item: any) =>
-              Number(
-                item.store_id
-              )
+          .map((item: any) =>
+            Number(item.store_id)
           )
-          .filter(
-            (id: number) =>
-              Number.isFinite(id)
+          .filter((id: number) =>
+            Number.isFinite(id)
           );
-
-
-      console.log(
-        "STORE IDS ACTIFS RECHERCHE :",
-        activeStoreIds
-      );
-
-
-      /*
-      --------------------------------------------------------
-      AUCUNE BOUTIQUE ACTIVE
-      --------------------------------------------------------
-      */
 
       if (
         activeStoreIds.length === 0
       ) {
-
         setProducts([]);
-
         return;
       }
-
-
-      /*
-      --------------------------------------------------------
-      PRODUITS ACTIFS + BOUTIQUES
-      --------------------------------------------------------
-      */
 
       const {
         data,
@@ -359,106 +610,67 @@ export default function SearchScreen() {
           }
         );
 
-
-      console.log(
-        "PRODUITS DISPONIBLES RECHERCHE :",
-        data
-      );
-
-
-      console.log(
-        "ERREUR PRODUITS RECHERCHE :",
-        error
-      );
-
-
       if (error) {
-
-        console.log(
-          "ERREUR CHARGEMENT PRODUITS RECHERCHE :",
+        console.error(
+          "ERREUR PRODUITS RECHERCHE :",
           error
         );
 
         setProducts([]);
-
         return;
       }
 
-
-      /*
-      --------------------------------------------------------
-      NORMALISER LES DONNÉES DE BOUTIQUE
-      --------------------------------------------------------
-      */
-
-      const normalizedProducts =
+      const normalized =
         (data || []).map(
           (item: any) => {
-
             const store =
               Array.isArray(
                 item.stores
               )
-                ? item.stores[0] ??
-                  null
-                : item.stores ??
-                  null;
-
+                ? item.stores[0] || null
+                : item.stores || null;
 
             return {
               ...item,
 
               shop_name:
-                store?.nom_boutique ??
-                item.shop_name ??
+                store?.nom_boutique ||
+                item.shop_name ||
                 "",
 
               city:
-                store?.ville ??
-                item.city ??
+                store?.ville ||
+                item.city ||
                 "",
 
               commune:
-                store?.commune ??
-                item.commune ??
+                store?.commune ||
+                item.commune ||
                 "",
 
               quartier:
-                store?.quartier ??
-                item.quartier ??
+                store?.quartier ||
+                item.quartier ||
                 "",
 
               store_info:
                 store,
-
             };
-
           }
         );
 
-
-      setProducts(
-        normalizedProducts
-      );
-
-
+      setProducts(normalized);
     } catch (error) {
-
-      console.log(
+      console.error(
         "ERREUR GÉNÉRALE RECHERCHE :",
         error
       );
 
       setProducts([]);
-
     } finally {
-
       setLoading(false);
-
     }
-
   }
-
 
   /*
   ==========================================================
@@ -466,45 +678,28 @@ export default function SearchScreen() {
   ==========================================================
   */
 
-  async function loadHistory() {
-
+  function loadHistory() {
     try {
-
       const saved =
-        await AsyncStorage.getItem(
-          "search_history"
+        window.localStorage.getItem(
+          HISTORY_KEY
         );
 
+      if (!saved) return;
 
-      if (saved) {
+      const parsed =
+        JSON.parse(saved);
 
-        const parsed =
-          JSON.parse(saved);
-
-
-        if (
-          Array.isArray(parsed)
-        ) {
-
-          setHistory(
-            parsed
-          );
-
-        }
-
+      if (Array.isArray(parsed)) {
+        setHistory(parsed);
       }
-
     } catch (error) {
-
-      console.log(
+      console.error(
         "Erreur historique :",
         error
       );
-
     }
-
   }
-
 
   /*
   ==========================================================
@@ -512,76 +707,52 @@ export default function SearchScreen() {
   ==========================================================
   */
 
-  async function loadRecentProducts() {
-
+  function loadRecentProducts() {
     try {
-
       const saved =
-        await AsyncStorage.getItem(
-          "recent_products"
+        window.localStorage.getItem(
+          RECENT_KEY
         );
 
+      if (!saved) return;
 
-      if (saved) {
+      const parsed =
+        JSON.parse(saved);
 
-        const parsed =
-          JSON.parse(saved);
-
-
-        if (
-          Array.isArray(parsed)
-        ) {
-
-          setRecentProducts(
-            parsed
-          );
-
-        }
-
+      if (Array.isArray(parsed)) {
+        setRecentProducts(parsed);
       }
-
     } catch (error) {
-
-      console.log(
+      console.error(
         "Erreur produits récents :",
         error
       );
-
     }
-
   }
-
 
   /*
   ==========================================================
-  RECHERCHE INTELLIGENTE
+  RÉSULTATS
   ==========================================================
   */
 
   const searchResults =
     useMemo(() => {
-
       const value =
         searchText.trim();
 
-
       if (!value) {
-
         return [];
-
       }
-
 
       return intelligentSearch(
         products,
         value
       );
-
     }, [
       products,
       searchText,
     ]);
-
 
   /*
   ==========================================================
@@ -591,26 +762,18 @@ export default function SearchScreen() {
 
   const suggestions =
     useMemo(() => {
-
-      if (
-        !searchText.trim()
-      ) {
-
+      if (!searchText.trim()) {
         return [];
-
       }
-
 
       return searchResults.slice(
         0,
         5
       );
-
     }, [
       searchResults,
       searchText,
     ]);
-
 
   /*
   ==========================================================
@@ -618,18 +781,15 @@ export default function SearchScreen() {
   ==========================================================
   */
 
-  async function saveSearch(
+  function saveSearch(
     value: string
   ) {
-
     const cleanValue =
       value.trim();
-
 
     if (!cleanValue) {
       return;
     }
-
 
     const updated = [
       cleanValue,
@@ -639,37 +799,22 @@ export default function SearchScreen() {
           item.toLowerCase() !==
           cleanValue.toLowerCase()
       ),
-    ].slice(
-      0,
-      10
-    );
+    ].slice(0, 10);
 
-
-    setHistory(
-      updated
-    );
-
+    setHistory(updated);
 
     try {
-
-      await AsyncStorage.setItem(
-        "search_history",
-        JSON.stringify(
-          updated
-        )
+      window.localStorage.setItem(
+        HISTORY_KEY,
+        JSON.stringify(updated)
       );
-
     } catch (error) {
-
-      console.log(
+      console.error(
         "Erreur sauvegarde recherche :",
         error
       );
-
     }
-
   }
-
 
   /*
   ==========================================================
@@ -677,238 +822,116 @@ export default function SearchScreen() {
   ==========================================================
   */
 
-  async function clearHistory() {
-
+  function clearHistory() {
     setHistory([]);
 
     try {
-
-      await AsyncStorage.removeItem(
-        "search_history"
+      window.localStorage.removeItem(
+        HISTORY_KEY
       );
-
     } catch (error) {
-
-      console.log(
+      console.error(
         "Erreur suppression historique :",
         error
       );
-
     }
-
   }
-
 
   /*
   ==========================================================
-  TEXTE DE RECHERCHE
+  SAUVEGARDER PRODUIT RÉCENT
+  ==========================================================
+  */
+
+  function openProduct(
+    product: Product
+  ) {
+    const updated = [
+      product,
+
+      ...recentProducts.filter(
+        (item) =>
+          String(item.id) !==
+          String(product.id)
+      ),
+    ].slice(0, 10);
+
+    setRecentProducts(updated);
+
+    try {
+      window.localStorage.setItem(
+        RECENT_KEY,
+        JSON.stringify(updated)
+      );
+    } catch (error) {
+      console.error(
+        "Erreur produit récent :",
+        error
+      );
+    }
+  }
+
+  /*
+  ==========================================================
+  RECHERCHE
   ==========================================================
   */
 
   function handleSearch(
     value: string
   ) {
-
-    setSearchText(
-      value
-    );
-
-    setShowResults(
-      false
-    );
-
+    setSearchText(value);
+    setShowResults(false);
   }
-
-
-  /*
-  ==========================================================
-  OUVRIR RECHERCHE IMAGE
-  ==========================================================
-  */
-
-  function openImageSearch() {
-
-    router.push(
-      "/search/image-search"
-    );
-
-  }
-
-
-  /*
-  ==========================================================
-  OUVRIR PRODUIT
-  ==========================================================
-  */
-
-  async function openProduct(
-    product: any
-  ) {
-
-    const updated = [
-
-      product,
-
-      ...recentProducts.filter(
-        (item) =>
-          item.id !==
-          product.id
-      ),
-
-    ].slice(
-      0,
-      10
-    );
-
-
-    setRecentProducts(
-      updated
-    );
-
-
-    try {
-
-      await AsyncStorage.setItem(
-        "recent_products",
-        JSON.stringify(
-          updated
-        )
-      );
-
-    } catch (error) {
-
-      console.log(
-        "Erreur sauvegarde produit récent :",
-        error
-      );
-
-    }
-
-
-    router.push({
-
-      pathname:
-        "/product/[id]",
-
-      params: {
-        id: String(
-          product.id
-        ),
-      },
-
-    });
-
-  }
-
-
-  /*
-  ==========================================================
-  VALIDER LA RECHERCHE
-  ==========================================================
-  */
 
   function validateSearch() {
-
     const value =
       searchText.trim();
-
 
     if (!value) {
       return;
     }
 
-
-    saveSearch(
-      value
-    );
-
-    setShowResults(
-      true
-    );
-
+    saveSearch(value);
+    setShowResults(true);
   }
-
-
-  /*
-  ==========================================================
-  RECHERCHE FRÉQUENTE
-  ==========================================================
-  */
 
   function selectFrequentSearch(
     value: string
   ) {
-
-    setSearchText(
-      value
-    );
-
-    setShowResults(
-      true
-    );
-
-    saveSearch(
-      value
-    );
-
+    setSearchText(value);
+    setShowResults(true);
+    saveSearch(value);
   }
-
-
-  /*
-  ==========================================================
-  HISTORIQUE
-  ==========================================================
-  */
 
   function selectHistorySearch(
     value: string
   ) {
-
-    setSearchText(
-      value
-    );
-
-    setShowResults(
-      true
-    );
-
+    setSearchText(value);
+    setShowResults(true);
   }
 
+  function selectSuggestion(
+    product: Product
+  ) {
+    const value =
+      getProductName(product);
+
+    setSearchText(value);
+    setShowResults(true);
+    saveSearch(value);
+  }
 
   /*
   ==========================================================
-  SUGGESTION
+  RECHERCHE IMAGE
   ==========================================================
   */
 
-  function selectSuggestion(
-    product: any
-  ) {
-
-    const value =
-      product.nom ||
-      "";
-
-
-    setSearchText(
-      value
-    );
-
-    setShowResults(
-      true
-    );
-
-
-    if (value) {
-
-      saveSearch(
-        value
-      );
-
-    }
-
+  function openImageSearch() {
+    window.location.href =
+      "/recherche-image";
   }
-
 
   /*
   ==========================================================
@@ -917,34 +940,18 @@ export default function SearchScreen() {
   */
 
   if (loading) {
-
     return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-green-500" />
 
-      <View
-        style={
-          styles.loading
-        }
-      >
-
-        <ActivityIndicator
-          size="large"
-          color="#22C55E"
-        />
-
-        <Text
-          style={
-            styles.loadingText
-          }
-        >
-          Chargement des produits...
-        </Text>
-
-      </View>
-
+          <p className="mt-4 text-sm text-slate-500">
+            Chargement des produits...
+          </p>
+        </div>
+      </main>
     );
-
   }
-
 
   /*
   ==========================================================
@@ -953,1418 +960,367 @@ export default function SearchScreen() {
   */
 
   return (
+    <main className="min-h-screen bg-[#F8FAFC] px-[15px] pb-28 pt-8 md:px-8 md:pt-10 lg:px-12">
+      <div className="mx-auto max-w-6xl">
+        {/* ==================================================
+            BARRE DE RECHERCHE
+            ================================================== */}
 
-    <View
-      style={
-        styles.container
-      }
-    >
-
-      {/* ==================================================
-          BARRE DE RECHERCHE
-          ================================================== */}
-
-      <View
-        style={
-          styles.searchContainer
-        }
-      >
-
-        <View
-          style={
-            styles.searchBox
-          }
-        >
-
-          <Search
-            size={22}
-            color="#64748B"
-          />
-
-
-          <TextInput
-
-            placeholder="Rechercher un produit..."
-
-            placeholderTextColor="#94A3B8"
-
-            style={
-              styles.input
-            }
-
-            value={
-              searchText
-            }
-
-            onChangeText={
-              handleSearch
-            }
-
-            onSubmitEditing={
-              validateSearch
-            }
-
-            returnKeyType="search"
-
-            autoCorrect={false}
-
-          />
-
-
-          {searchText.length > 0 && (
-
-            <TouchableOpacity
-
-              onPress={() => {
-
-                setSearchText(
-                  ""
-                );
-
-                setShowResults(
-                  false
-                );
-
-              }}
-
-              style={
-                styles.clearButton
-              }
-
-            >
-
-              <X
-                size={19}
-                color="#64748B"
-              />
-
-            </TouchableOpacity>
-
-          )}
-
-
-          {/* SÉPARATEUR */}
-
-          <View
-            style={
-              styles.searchDivider
-            }
-          />
-
-
-          {/* RECHERCHE PAR IMAGE */}
-
-          <TouchableOpacity
-
-            activeOpacity={0.75}
-
-            onPress={
-              openImageSearch
-            }
-
-            style={
-              styles.cameraButton
-            }
-
-          >
-
-            <Camera
-              size={21}
-              color="#22C55E"
-              strokeWidth={2.2}
+        <div className="mb-[15px] flex items-center gap-[10px]">
+          <div className="flex h-[55px] min-w-0 flex-1 items-center rounded-[18px] border border-slate-200 bg-white px-[15px]">
+            <Search
+              size={22}
+              className="shrink-0 text-slate-500"
             />
 
-          </TouchableOpacity>
-
-        </View>
-
-
-        {/* FILTRE */}
-
-        <TouchableOpacity
-
-          style={
-            styles.filterButton
-          }
-
-          activeOpacity={0.8}
-
-        >
-
-          <SlidersHorizontal
-            size={22}
-            color="#22C55E"
-          />
-
-        </TouchableOpacity>
-
-      </View>
-
-
-      {/* ==================================================
-          ACCUEIL RECHERCHE
-          ================================================== */}
-
-      {!searchText.trim() &&
-        !showResults && (
-
-          <ScrollView
-
-            showsVerticalScrollIndicator={
-              false
-            }
-
-            contentContainerStyle={
-              styles.scrollContent
-            }
-
-          >
-
-            {/* RECHERCHES FRÉQUENTES */}
-
-            <View
-              style={
-                styles.section
+            <input
+              type="text"
+              value={searchText}
+              onChange={(event) =>
+                handleSearch(
+                  event.target.value
+                )
               }
-            >
-
-              <View
-                style={
-                  styles.titleRow
+              onKeyDown={(event) => {
+                if (
+                  event.key ===
+                  "Enter"
+                ) {
+                  validateSearch();
                 }
+              }}
+              placeholder="Rechercher un produit..."
+              className="min-w-0 flex-1 bg-transparent px-[10px] text-[15px] text-slate-900 outline-none placeholder:text-slate-400"
+              autoCorrect="off"
+            />
+
+            {searchText.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchText("");
+                  setShowResults(false);
+                }}
+                className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-500"
               >
-
-                <Flame
-                  size={22}
-                  color="#EF4444"
-                />
-
-                <Text
-                  style={
-                    styles.title
-                  }
-                >
-                  Recherches fréquentes
-                </Text>
-
-              </View>
-
-
-              <ScrollView
-
-                horizontal
-
-                showsHorizontalScrollIndicator={
-                  false
-                }
-
-              >
-
-                {frequentSearches.map(
-                  (
-                    item,
-                    index
-                  ) => (
-
-                    <TouchableOpacity
-
-                      key={index}
-
-                      style={
-                        styles.tag
-                      }
-
-                      activeOpacity={
-                        0.7
-                      }
-
-                      onPress={() =>
-                        selectFrequentSearch(
-                          item
-                        )
-                      }
-
-                    >
-
-                      <Text
-                        style={
-                          styles.tagText
-                        }
-                      >
-                        {item}
-                      </Text>
-
-                    </TouchableOpacity>
-
-                  )
-                )}
-
-              </ScrollView>
-
-            </View>
-
-
-            {/* HISTORIQUE */}
-
-            {history.length > 0 && (
-
-              <View
-                style={
-                  styles.section
-                }
-              >
-
-                <View
-                  style={
-                    styles.titleRow
-                  }
-                >
-
-                  <Clock3
-                    size={22}
-                    color="#208AEF"
-                  />
-
-                  <Text
-                    style={
-                      styles.title
-                    }
-                  >
-                    Historique
-                  </Text>
-
-
-                  <TouchableOpacity
-                    onPress={
-                      clearHistory
-                    }
-                  >
-
-                    <Text
-                      style={
-                        styles.clearText
-                      }
-                    >
-                      Effacer
-                    </Text>
-
-                  </TouchableOpacity>
-
-                </View>
-
-
-                {history.map(
-                  (
-                    item,
-                    index
-                  ) => (
-
-                    <TouchableOpacity
-
-                      key={`${item}-${index}`}
-
-                      style={
-                        styles.historyItem
-                      }
-
-                      activeOpacity={
-                        0.7
-                      }
-
-                      onPress={() =>
-                        selectHistorySearch(
-                          item
-                        )
-                      }
-
-                    >
-
-                      <Clock3
-                        size={18}
-                        color="#64748B"
-                      />
-
-                      <Text
-
-                        style={
-                          styles.historyText
-                        }
-
-                        numberOfLines={
-                          1
-                        }
-
-                      >
-                        {item}
-                      </Text>
-
-                    </TouchableOpacity>
-
-                  )
-                )}
-
-              </View>
-
+                <X size={19} />
+              </button>
             )}
 
+            <div className="mx-[6px] h-[30px] w-px bg-slate-200" />
 
-            {/* PRODUITS RÉCENTS */}
+            <button
+              type="button"
+              onClick={openImageSearch}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-emerald-50 text-green-500 transition hover:bg-emerald-100"
+              title="Rechercher par image"
+            >
+              <Camera
+                size={21}
+                strokeWidth={2.2}
+              />
+            </button>
+          </div>
 
-            {recentProducts.length > 0 && (
+          <button
+            type="button"
+            className="flex h-[55px] w-[55px] shrink-0 items-center justify-center rounded-[18px] border border-slate-200 bg-white text-green-500"
+            title="Filtres"
+          >
+            <SlidersHorizontal size={22} />
+          </button>
+        </div>
 
-              <View
-                style={
-                  styles.section
-                }
-              >
+        {/* ==================================================
+            ACCUEIL RECHERCHE
+            ================================================== */}
 
-                <View
-                  style={
-                    styles.titleRow
-                  }
-                >
+        {!searchText.trim() &&
+          !showResults && (
+            <div className="space-y-7">
+              {/* RECHERCHES FRÉQUENTES */}
 
-                  <Eye
+              <section>
+                <div className="mb-3 flex items-center gap-2">
+                  <Flame
                     size={22}
-                    color="#22C55E"
+                    className="text-red-500"
                   />
 
-                  <Text
-                    style={
-                      styles.title
-                    }
-                  >
-                    Produits récemment consultés
-                  </Text>
+                  <h2 className="text-[18px] font-bold text-slate-900">
+                    Recherches fréquentes
+                  </h2>
+                </div>
 
-                </View>
-
-
-                <ScrollView
-
-                  horizontal
-
-                  showsHorizontalScrollIndicator={
-                    false
-                  }
-
-                >
-
-                  {recentProducts.map(
-                    (
-                      item
-                    ) => (
-
-                      <TouchableOpacity
-
-                        key={
-                          String(
-                            item.id
-                          )
-                        }
-
-                        style={
-                          styles.recentItem
-                        }
-
-                        activeOpacity={
-                          0.8
-                        }
-
-                        onPress={() =>
-                          openProduct(
+                <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {frequentSearches.map(
+                    (item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() =>
+                          selectFrequentSearch(
                             item
                           )
                         }
-
+                        className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-green-300 hover:text-green-500"
                       >
-
-                        {item.image1 ? (
-
-                          <Image
-
-                            source={{
-                              uri:
-                                item.image1,
-                            }}
-
-                            style={
-                              styles.recentImage
-                            }
-
-                          />
-
-                        ) : (
-
-                          <View
-
-                            style={[
-                              styles.recentImage,
-                              styles.imagePlaceholder,
-                            ]}
-
-                          >
-
-                            <Package
-                              size={30}
-                              color="#94A3B8"
-                            />
-
-                          </View>
-
-                        )}
-
-
-                        <Text
-
-                          numberOfLines={
-                            1
-                          }
-
-                          style={
-                            styles.recentName
-                          }
-
-                        >
-                          {item.nom ||
-                            "Produit"}
-
-                        </Text>
-
-                      </TouchableOpacity>
-
+                        {item}
+                      </button>
                     )
                   )}
+                </div>
+              </section>
 
-                </ScrollView>
+              {/* HISTORIQUE */}
 
-              </View>
+              {history.length > 0 && (
+                <section>
+                  <div className="mb-3 flex items-center gap-2">
+                    <Clock3
+                      size={22}
+                      className="text-blue-500"
+                    />
 
-            )}
+                    <h2 className="flex-1 text-[18px] font-bold text-slate-900">
+                      Historique
+                    </h2>
 
-          </ScrollView>
+                    <button
+                      type="button"
+                      onClick={
+                        clearHistory
+                      }
+                      className="text-sm font-bold text-red-500"
+                    >
+                      Effacer
+                    </button>
+                  </div>
 
-        )}
+                  <div className="space-y-2.5">
+                    {history.map(
+                      (
+                        item,
+                        index
+                      ) => (
+                        <button
+                          key={`${item}-${index}`}
+                          type="button"
+                          onClick={() =>
+                            selectHistorySearch(
+                              item
+                            )
+                          }
+                          className="flex w-full items-center rounded-[14px] border border-slate-100 bg-white p-3.5 text-left transition hover:border-slate-200"
+                        >
+                          <Clock3
+                            size={18}
+                            className="shrink-0 text-slate-500"
+                          />
 
+                          <span className="ml-2.5 flex-1 truncate text-sm text-slate-600">
+                            {item}
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </section>
+              )}
 
-      {/* ==================================================
-          SUGGESTIONS
-          ================================================== */}
+              {/* PRODUITS RÉCENTS */}
 
-      {searchText.trim() &&
-        !showResults && (
+              {recentProducts.length > 0 && (
+                <section>
+                  <div className="mb-3 flex items-center gap-2">
+                    <Eye
+                      size={22}
+                      className="text-green-500"
+                    />
 
-          <ScrollView
+                    <h2 className="text-[18px] font-bold text-slate-900">
+                      Produits récemment consultés
+                    </h2>
+                  </div>
 
-            showsVerticalScrollIndicator={
-              false
-            }
+                  <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {recentProducts.map(
+                      (item) => (
+                        <Link
+                          key={String(
+                            item.id
+                          )}
+                          href={`/produits/${item.id}`}
+                          onClick={() =>
+                            openProduct(
+                              item
+                            )
+                          }
+                          className="w-[130px] shrink-0 overflow-hidden rounded-[15px] border border-slate-100 bg-white p-2"
+                        >
+                          <ProductImage
+                            product={item}
+                            className="h-[90px] w-full rounded-[12px]"
+                          />
 
-            contentContainerStyle={
-              styles.scrollContent
-            }
+                          <p className="mt-2 truncate text-sm font-semibold text-slate-900">
+                            {getProductName(
+                              item
+                            )}
+                          </p>
+                        </Link>
+                      )
+                    )}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
 
-          >
+        {/* ==================================================
+            SUGGESTIONS
+            ================================================== */}
 
-            <View
-              style={
-                styles.section
-              }
-            >
-
-              <Text
-                style={
-                  styles.suggestionTitle
-                }
-              >
+        {searchText.trim() &&
+          !showResults && (
+            <section className="mt-5">
+              <h2 className="mb-3 text-[18px] font-bold text-slate-900">
                 Suggestions
-              </Text>
-
+              </h2>
 
               {suggestions.length === 0 ? (
-
-                <View
-                  style={
-                    styles.emptyBox
-                  }
-                >
-
-                  <Search
-                    size={45}
-                    color="#CBD5E1"
-                  />
-
-                  <Text
-                    style={
-                      styles.emptyTitle
-                    }
-                  >
-                    Aucun produit correspondant
-                  </Text>
-
-                  <Text
-                    style={
-                      styles.emptyText
-                    }
-                  >
-                    Essayez un autre mot
-                    ou une autre façon
-                    de rechercher.
-                  </Text>
-
-                </View>
-
+                <EmptyState
+                  title="Aucun produit correspondant"
+                  text="Essayez un autre mot ou une autre façon de rechercher."
+                />
               ) : (
-
-                suggestions.map(
-                  (
-                    item
-                  ) => (
-
-                    <TouchableOpacity
-
-                      key={
-                        String(
+                <div className="space-y-2.5">
+                  {suggestions.map(
+                    (item) => (
+                      <button
+                        key={String(
                           item.id
-                        )
-                      }
+                        )}
+                        type="button"
+                        onClick={() =>
+                          selectSuggestion(
+                            item
+                          )
+                        }
+                        className="flex w-full items-center rounded-[15px] border border-slate-100 bg-white p-3 text-left transition hover:border-slate-200"
+                      >
+                        <ProductImage
+                          product={item}
+                          className="h-[60px] w-[60px] shrink-0 rounded-[12px]"
+                        />
 
-                      style={
-                        styles.suggestionCard
-                      }
+                        <div className="ml-3 min-w-0">
+                          <p className="truncate text-base font-bold text-slate-900">
+                            {getProductName(
+                              item
+                            )}
+                          </p>
 
-                      activeOpacity={
-                        0.8
-                      }
+                          <p className="mt-1 truncate text-xs text-slate-500">
+                            {getStoreName(
+                              item
+                            )}
+                          </p>
 
-                      onPress={() =>
-                        selectSuggestion(
+                          <p className="mt-1 flex items-center gap-1 truncate text-xs text-slate-500">
+                            <MapPin
+                              size={12}
+                            />
+                            {getCity(item)}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+        {/* ==================================================
+            RÉSULTATS
+            ================================================== */}
+
+        {showResults && (
+          <section className="mt-1">
+            <div className="mb-3 flex items-center gap-2">
+              <Search
+                size={21}
+                className="text-green-500"
+              />
+
+              <h2 className="text-[17px] font-bold text-slate-900">
+                {searchResults.length}{" "}
+                produit(s) trouvé(s)
+              </h2>
+            </div>
+
+            {searchResults.length === 0 ? (
+              <EmptyState
+                title="Aucun produit trouvé"
+                text="Aucun produit actif ne correspond à votre recherche. Essayez un autre terme."
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {searchResults.map(
+                  (item) => (
+                    <div
+                      key={String(
+                        item.id
+                      )}
+                      onClick={() =>
+                        openProduct(
                           item
                         )
                       }
-
                     >
-
-                      {item.image1 ? (
-
-                        <Image
-
-                          source={{
-                            uri:
-                              item.image1,
-                          }}
-
-                          style={
-                            styles.suggestionImage
-                          }
-
-                        />
-
-                      ) : (
-
-                        <View
-
-                          style={[
-                            styles.suggestionImage,
-                            styles.imagePlaceholder,
-                          ]}
-
-                        >
-
-                          <Search
-                            size={25}
-                            color="#94A3B8"
-                          />
-
-                        </View>
-
-                      )}
-
-
-                      <View
-                        style={
-                          styles.suggestionContent
-                        }
-                      >
-
-                        <Text
-
-                          numberOfLines={
-                            1
-                          }
-
-                          style={
-                            styles.suggestionName
-                          }
-
-                        >
-                          {item.nom ||
-                            "Produit"}
-
-                        </Text>
-
-
-                        <Text
-
-                          numberOfLines={
-                            1
-                          }
-
-                          style={
-                            styles.suggestionInfo
-                          }
-
-                        >
-                          {item.shop_name ||
-                            "Boutique"}
-
-                        </Text>
-
-
-                        <Text
-
-                          numberOfLines={
-                            1
-                          }
-
-                          style={
-                            styles.suggestionInfo
-                          }
-
-                        >
-                          {item.city ||
-                            "RDC"}
-
-                        </Text>
-
-                      </View>
-
-                    </TouchableOpacity>
-
+                      <ProductCard
+                        product={item}
+                      />
+                    </div>
                   )
-                )
-
-              )}
-
-            </View>
-
-          </ScrollView>
-
+                )}
+              </div>
+            )}
+          </section>
         )}
-
-
-      {/* ==================================================
-          RÉSULTATS
-          ================================================== */}
-
-      {showResults && (
-
-        <View
-          style={
-            styles.resultsContainer
-          }
-        >
-
-          <View
-            style={
-              styles.titleRow
-            }
-          >
-
-            <Search
-              size={21}
-              color="#22C55E"
-            />
-
-            <Text
-              style={
-                styles.resultTitle
-              }
-            >
-
-              {searchResults.length}
-
-              {" produit(s) trouvé(s)"}
-
-            </Text>
-
-          </View>
-
-
-          {searchResults.length === 0 ? (
-
-            <View
-              style={
-                styles.emptyBox
-              }
-            >
-
-              <Search
-                size={45}
-                color="#CBD5E1"
-              />
-
-              <Text
-                style={
-                  styles.emptyTitle
-                }
-              >
-                Aucun produit trouvé
-              </Text>
-
-              <Text
-                style={
-                  styles.emptyText
-                }
-              >
-                Aucun produit actif ne
-                correspond à votre recherche.
-              </Text>
-
-              <Text
-                style={
-                  styles.emptyText
-                }
-              >
-                Essayez un autre terme.
-              </Text>
-
-            </View>
-
-          ) : (
-
-            <FlatList
-
-              data={
-                searchResults
-              }
-
-              keyExtractor={(
-                item
-              ) =>
-                String(
-                  item.id
-                )
-              }
-
-              numColumns={2}
-
-              showsVerticalScrollIndicator={
-                false
-              }
-
-              columnWrapperStyle={
-                styles.columnWrapper
-              }
-
-              contentContainerStyle={
-                styles.resultsContent
-              }
-
-              renderItem={({
-                item,
-              }) => (
-
-                <TouchableOpacity
-
-                  style={
-                    styles.productBox
-                  }
-
-                  activeOpacity={
-                    0.85
-                  }
-
-                  onPress={() =>
-                    openProduct(
-                      item
-                    )
-                  }
-
-                >
-
-                  <ProductCard
-  product={
-    item as any
-  }
-/>
-
-                </TouchableOpacity>
-
-              )}
-
-            />
-
-          )}
-
-        </View>
-
-      )}
-
-    </View>
-
+      </div>
+    </main>
   );
 }
 
-
 /*
-===========================================================
-STYLES
-===========================================================
+============================================================
+EMPTY STATE
+============================================================
 */
 
-const styles =
-  StyleSheet.create({
-
-    loading: {
-
-      flex: 1,
-
-      justifyContent:
-        "center",
-
-      alignItems:
-        "center",
-
-      backgroundColor:
-        "#F8FAFC",
-
-    },
-
-
-    loadingText: {
-
-      marginTop: 12,
-
-      fontSize: 14,
-
-      color:
-        "#64748B",
-
-    },
-
-
-    container: {
-
-      flex: 1,
-
-      backgroundColor:
-        "#F8FAFC",
-
-      paddingTop: 45,
-
-      paddingHorizontal: 15,
-
-    },
-
-
-    scrollContent: {
-
-      paddingBottom: 30,
-
-    },
-
-
-    searchContainer: {
-
-      flexDirection:
-        "row",
-
-      alignItems:
-        "center",
-
-      marginBottom: 15,
-
-    },
-
-
-    searchBox: {
-
-      flex: 1,
-
-      height: 55,
-
-      backgroundColor:
-        "#FFFFFF",
-
-      borderRadius: 18,
-
-      flexDirection:
-        "row",
-
-      alignItems:
-        "center",
-
-      paddingLeft: 15,
-
-      paddingRight: 7,
-
-      borderWidth: 1,
-
-      borderColor:
-        "#E2E8F0",
-
-    },
-
-
-    input: {
-
-      flex: 1,
-
-      marginLeft: 10,
-
-      fontSize: 15,
-
-      color:
-        "#111827",
-
-      paddingVertical: 0,
-
-    },
-
-
-    clearButton: {
-
-      width: 30,
-
-      height: 40,
-
-      justifyContent:
-        "center",
-
-      alignItems:
-        "center",
-
-    },
-
-
-    searchDivider: {
-
-      width: 1,
-
-      height: 30,
-
-      marginHorizontal: 6,
-
-      backgroundColor:
-        "#E2E8F0",
-
-    },
-
-
-    cameraButton: {
-
-      width: 40,
-
-      height: 40,
-
-      borderRadius: 13,
-
-      justifyContent:
-        "center",
-
-      alignItems:
-        "center",
-
-      backgroundColor:
-        "#ECFDF3",
-
-    },
-
-
-    filterButton: {
-
-      width: 55,
-
-      height: 55,
-
-      marginLeft: 10,
-
-      backgroundColor:
-        "#FFFFFF",
-
-      borderRadius: 18,
-
-      justifyContent:
-        "center",
-
-      alignItems:
-        "center",
-
-      borderWidth: 1,
-
-      borderColor:
-        "#E2E8F0",
-
-    },
-
-
-    section: {
-
-      marginTop: 20,
-
-    },
-
-
-    titleRow: {
-
-      flexDirection:
-        "row",
-
-      alignItems:
-        "center",
-
-      marginBottom: 12,
-
-    },
-
-
-    title: {
-
-      flex: 1,
-
-      marginLeft: 8,
-
-      fontSize: 18,
-
-      fontWeight:
-        "bold",
-
-      color:
-        "#111827",
-
-    },
-
-
-    clearText: {
-
-      color:
-        "#EF4444",
-
-      fontWeight:
-        "bold",
-
-      fontSize: 14,
-
-    },
-
-
-    tag: {
-
-      backgroundColor:
-        "#FFFFFF",
-
-      paddingHorizontal:
-        16,
-
-      paddingVertical:
-        10,
-
-      borderRadius: 25,
-
-      marginRight: 10,
-
-      borderWidth: 1,
-
-      borderColor:
-        "#E2E8F0",
-
-    },
-
-
-    tagText: {
-
-      color:
-        "#334155",
-
-      fontWeight:
-        "600",
-
-      fontSize: 14,
-
-    },
-
-
-    historyItem: {
-
-      flexDirection:
-        "row",
-
-      alignItems:
-        "center",
-
-      backgroundColor:
-        "#FFFFFF",
-
-      padding: 14,
-
-      borderRadius: 14,
-
-      marginBottom: 10,
-
-      borderWidth: 1,
-
-      borderColor:
-        "#F1F5F9",
-
-    },
-
-
-    historyText: {
-
-      flex: 1,
-
-      marginLeft: 10,
-
-      color:
-        "#475569",
-
-      fontSize: 14,
-
-    },
-
-
-    recentItem: {
-
-      width: 130,
-
-      backgroundColor:
-        "#FFFFFF",
-
-      borderRadius: 15,
-
-      padding: 8,
-
-      marginRight: 12,
-
-      borderWidth: 1,
-
-      borderColor:
-        "#F1F5F9",
-
-    },
-
-
-    recentImage: {
-
-      width: "100%",
-
-      height: 90,
-
-      borderRadius: 12,
-
-    },
-
-
-    imagePlaceholder: {
-
-      backgroundColor:
-        "#E2E8F0",
-
-      justifyContent:
-        "center",
-
-      alignItems:
-        "center",
-
-    },
-
-
-    recentName: {
-
-      marginTop: 8,
-
-      fontSize: 14,
-
-      fontWeight:
-        "600",
-
-      color:
-        "#111827",
-
-    },
-
-
-    suggestionTitle: {
-
-      fontSize: 18,
-
-      fontWeight:
-        "bold",
-
-      marginBottom: 12,
-
-      color:
-        "#111827",
-
-    },
-
-
-    suggestionCard: {
-
-      backgroundColor:
-        "#FFFFFF",
-
-      flexDirection:
-        "row",
-
-      alignItems:
-        "center",
-
-      padding: 12,
-
-      borderRadius: 15,
-
-      marginBottom: 10,
-
-      borderWidth: 1,
-
-      borderColor:
-        "#F1F5F9",
-
-    },
-
-
-    suggestionImage: {
-
-      width: 60,
-
-      height: 60,
-
-      borderRadius: 12,
-
-    },
-
-
-    suggestionContent: {
-
-      flex: 1,
-
-      marginLeft: 12,
-
-    },
-
-
-    suggestionName: {
-
-      fontSize: 16,
-
-      fontWeight:
-        "bold",
-
-      color:
-        "#111827",
-
-    },
-
-
-    suggestionInfo: {
-
-      color:
-        "#64748B",
-
-      marginTop: 5,
-
-      fontSize: 12,
-
-    },
-
-
-    resultsContainer: {
-
-      flex: 1,
-
-    },
-
-
-    resultTitle: {
-
-      flex: 1,
-
-      fontSize: 17,
-
-      fontWeight:
-        "bold",
-
-      color:
-        "#111827",
-
-      marginLeft: 8,
-
-    },
-
-
-    resultsContent: {
-
-      paddingBottom: 30,
-
-    },
-
-
-    columnWrapper: {
-
-      justifyContent:
-        "space-between",
-
-    },
-
-
-    productBox: {
-
-      width: "48%",
-
-      marginBottom: 15,
-
-    },
-
-
-    emptyBox: {
-
-      alignItems:
-        "center",
-
-      justifyContent:
-        "center",
-
-      marginTop: 60,
-
-      paddingHorizontal: 25,
-
-    },
-
-
-    emptyTitle: {
-
-      marginTop: 15,
-
-      fontSize: 18,
-
-      fontWeight:
-        "bold",
-
-      color:
-        "#111827",
-
-      textAlign:
-        "center",
-
-    },
-
-
-    emptyText: {
-
-      marginTop: 8,
-
-      color:
-        "#64748B",
-
-      fontSize: 14,
-
-      textAlign:
-        "center",
-
-      lineHeight: 20,
-
-    },
-
-  });
+function EmptyState({
+  title,
+  text,
+}: {
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 pt-14 text-center">
+      <Search
+        size={45}
+        className="text-slate-300"
+      />
+
+      <h3 className="mt-4 text-[18px] font-bold text-slate-900">
+        {title}
+      </h3>
+
+      <p className="mt-2 max-w-md text-sm leading-5 text-slate-500">
+        {text}
+      </p>
+    </div>
+  );
+}

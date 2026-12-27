@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Settings,
   Bell,
-  Moon,
   Globe,
   ChevronRight,
   Loader2,
@@ -15,17 +14,13 @@ import {
 export default function ParametresPage() {
   const router = useRouter();
 
-  const [darkMode, setDarkMode] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     try {
-      const savedDark = localStorage.getItem("marketsev_dark_mode");
       const savedNotifications =
         localStorage.getItem("marketsev_notifications");
-
-      setDarkMode(savedDark === "true");
 
       if (savedNotifications !== null) {
         setNotifications(savedNotifications !== "false");
@@ -36,15 +31,7 @@ export default function ParametresPage() {
 
     setLoading(false);
   }, []);
-
-  function toggleDarkMode() {
-    const value = !darkMode;
-
-    setDarkMode(value);
-    localStorage.setItem("marketsev_dark_mode", String(value));
-  }
-
-  function toggleNotifications() {
+function toggleNotifications() {
     const value = !notifications;
 
     setNotifications(value);
@@ -80,10 +67,10 @@ export default function ParametresPage() {
 
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Paramètres
+              ParamÃ¨tres
             </h1>
             <p className="text-slate-500">
-              Personnalisez votre expérience MARCHIVA.
+              Personnalisez votre expÃ©rience MARCHIVA.
             </p>
           </div>
         </div>
@@ -102,18 +89,6 @@ export default function ParametresPage() {
             }
           />
 
-          <SettingRow
-            icon={<Moon className="w-5 h-5" />}
-            title="Mode sombre"
-            description="Modifier l'apparence de l'application"
-            right={
-              <Toggle
-                enabled={darkMode}
-                onClick={toggleDarkMode}
-              />
-            }
-          />
-
           <button
             onClick={() => router.push("/profil/langue")}
             className="w-full flex items-center gap-4 p-5 hover:bg-slate-50 transition text-left"
@@ -127,7 +102,7 @@ export default function ParametresPage() {
                 Langue
               </p>
               <p className="text-sm text-slate-500">
-                Français
+                FranÃ§ais
               </p>
             </div>
 
@@ -195,3 +170,8 @@ function Toggle({
     </button>
   );
 }
+
+
+
+
+
