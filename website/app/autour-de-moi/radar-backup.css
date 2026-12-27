@@ -1,0 +1,891 @@
+
+/* =========================================
+   MARCHIVA — RADAR À PROXIMITÉ
+   Design professionnel, responsive et clair
+========================================= */
+
+.page {
+  min-height: 100vh;
+  width: 100%;
+  background: #f8fafc;
+  color: #172033;
+  padding: 40px 20px 70px;
+}
+
+.container {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 34px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 29px;
+  font-weight: 850;
+  letter-spacing: -1.2px;
+  color: #172033;
+}
+
+.brand-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.12);
+}
+
+.subtitle {
+  margin-top: 10px;
+  color: #64748b;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* RECHERCHE */
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 650px;
+  margin: 0 auto 38px;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 17px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.045);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search:focus-within {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.1);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 45px;
+  padding: 0 13px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #172033;
+  font-size: 14px;
+}
+
+.search input::placeholder {
+  color: #94a3b8;
+}
+
+.search button {
+  min-height: 45px;
+  padding: 0 23px;
+  border: none;
+  border-radius: 12px;
+  background: #22c55e;
+  color: #ffffff;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.search button:hover {
+  background: #16a34a;
+  transform: translateY(-1px);
+}
+
+.search button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ZONE RADAR */
+
+.radar-wrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin: 0 auto 42px;
+  padding: 10px 0 20px;
+}
+
+.radar {
+  position: relative;
+  width: min(100%, 420px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle, #ffffff 0%, #f0fdf4 55%, #dcfce7 100%);
+  border: 1px solid #bbf7d0;
+  box-shadow:
+    0 20px 55px rgba(34, 197, 94, 0.11),
+    inset 0 0 35px rgba(34, 197, 94, 0.08);
+}
+
+.radar-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(34, 197, 94, 0.13),
+    transparent 68%
+  );
+}
+
+.radar-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.radar-grid {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+      transparent 49.8%,
+      rgba(34, 197, 94, 0.17) 50%,
+      transparent 50.3%
+    ),
+    linear-gradient(
+      90deg,
+      transparent 49.8%,
+      rgba(34, 197, 94, 0.17) 50%,
+      transparent 50.3%
+    );
+}
+
+.ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 1px solid rgba(34, 197, 94, 0.23);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.ring-1 {
+  width: 25%;
+  height: 25%;
+}
+
+.ring-2 {
+  width: 50%;
+  height: 50%;
+}
+
+.ring-3 {
+  width: 75%;
+  height: 75%;
+}
+
+.ring-4 {
+  width: 100%;
+  height: 100%;
+}
+
+/* BALAYAGE RADAR */
+
+.radar-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.radar-sweep::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 50%;
+  transform-origin: bottom left;
+  background: linear-gradient(
+    45deg,
+    rgba(34, 197, 94, 0.02) 0%,
+    rgba(34, 197, 94, 0.2) 55%,
+    rgba(34, 197, 94, 0.02) 100%
+  );
+  animation: radarSweep 3.8s linear infinite;
+}
+
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* POINTS RADAR */
+
+.radar-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.13),
+    0 0 16px rgba(34, 197, 94, 0.65);
+  animation: dotPulse 2s ease-in-out infinite;
+}
+
+.dot-a {
+  top: 25%;
+  left: 35%;
+}
+
+.dot-b {
+  top: 38%;
+  right: 23%;
+  animation-delay: 0.5s;
+}
+
+.dot-c {
+  bottom: 28%;
+  left: 28%;
+  animation-delay: 1s;
+}
+
+.dot-d {
+  bottom: 23%;
+  right: 34%;
+  animation-delay: 1.5s;
+}
+
+@keyframes dotPulse {
+  0%, 100% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+/* CENTRE DU RADAR */
+
+.center {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 105px;
+  height: 105px;
+  padding: 10px;
+  border: 5px solid #ffffff;
+  border-radius: 50%;
+  background: #22c55e;
+  color: #ffffff;
+  box-shadow: 0 8px 25px rgba(34, 197, 94, 0.3);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.center:hover {
+  background: #16a34a;
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+.center:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.center-small {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* CATÉGORIES */
+
+.category {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  min-height: 74px;
+  padding: 9px 5px;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  background: #ffffff;
+  color: #334155;
+  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.07);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.category:hover {
+  border-color: #86efac;
+  color: #15803d;
+  box-shadow: 0 8px 22px rgba(34, 197, 94, 0.14);
+  transform: translateY(-3px);
+}
+
+.category.active {
+  border-color: #22c55e;
+  background: #f0fdf4;
+  color: #15803d;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.1);
+}
+
+.category:focus-visible,
+.center:focus-visible,
+.action:focus-visible {
+  outline: 3px solid rgba(34, 197, 94, 0.4);
+  outline-offset: 3px;
+}
+
+.category .icon {
+  margin-bottom: 5px;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.category .name {
+  font-size: 10px;
+  font-weight: 750;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* POSITION DES CATÉGORIES */
+
+.cat-phone {
+  --angle: -90deg;
+}
+
+.cat-mode {
+  --angle: -50deg;
+}
+
+.cat-home {
+  --angle: -10deg;
+}
+
+.cat-food {
+  --angle: 30deg;
+}
+
+.cat-auto {
+  --angle: 70deg;
+}
+
+.cat-electronic {
+  --angle: 110deg;
+}
+
+.cat-beauty {
+  --angle: 150deg;
+}
+
+.cat-services {
+  --angle: 190deg;
+}
+
+.cat-other {
+  --angle: 230deg;
+}
+
+/* INFORMATIONS ET ACTIONS */
+
+.status {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 22px;
+  padding: 11px 17px;
+  border-radius: 12px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px auto 42px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 43px;
+  padding: 0 17px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.action:hover {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+/* RÉSULTATS */
+
+.results {
+  margin-top: 35px;
+}
+
+.results-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.results-title {
+  color: #172033;
+  font-size: 22px;
+  font-weight: 850;
+  letter-spacing: -0.5px;
+}
+
+.results-count {
+  padding: 6px 12px;
+  border-radius: 30px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+/* GRILLE BOUTIQUES */
+
+.store-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.store-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e8edf3;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.035);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.store-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
+}
+
+.store-image {
+  display: block;
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  background: #f1f5f9;
+}
+
+.store-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 190px;
+  background: #f0fdf4;
+  color: #22c55e;
+  font-size: 36px;
+}
+
+.store-info {
+  padding: 17px;
+}
+
+.store-name {
+  overflow: hidden;
+  margin-bottom: 8px;
+  color: #172033;
+  font-size: 16px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-location {
+  margin-bottom: 8px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.store-distance {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+/* ÉTAT VIDE */
+
+.empty {
+  padding: 45px 20px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #64748b;
+  text-align: center;
+}
+
+.empty p {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* RESPONSIVE TABLETTE */
+
+@media (max-width: 850px) {
+  .store-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .radar {
+    width: min(100%, 390px);
+  }
+}
+
+/* RESPONSIVE MOBILE */
+
+@media (max-width: 650px) {
+  .page {
+    padding: 28px 14px 50px;
+  }
+
+  .brand {
+    font-size: 25px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+  }
+
+  .radar {
+    width: min(100%, 340px);
+  }
+
+  .category {
+    width: 72px;
+    min-height: 65px;
+    padding: 7px 3px;
+    border-radius: 12px;
+  }
+
+  .category .icon {
+    font-size: 18px;
+  }
+
+  .category .name {
+    font-size: 9px;
+  }
+
+  .center {
+    width: 88px;
+    height: 88px;
+  }
+
+  .store-grid {
+    gap: 12px;
+  }
+
+  .store-image,
+  .store-placeholder {
+    height: 145px;
+  }
+
+  .store-info {
+    padding: 12px;
+  }
+
+  .store-name {
+    font-size: 14px;
+  }
+
+  .results-title {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 430px) {
+  .search {
+    gap: 5px;
+    border-radius: 13px;
+  }
+
+  .search input {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+
+  .search button {
+    padding: 0 13px;
+    font-size: 12px;
+  }
+
+  .radar {
+    width: min(100%, 310px);
+  }
+
+  .category {
+    width: 65px;
+    min-height: 60px;
+  }
+
+  .center {
+    width: 80px;
+    height: 80px;
+  }
+
+  .store-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .store-image,
+  .store-placeholder {
+    height: 190px;
+  }
+
+  .actions {
+    gap: 8px;
+  }
+
+  .action {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+}
+
+/* ACCESSIBILITÉ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =====================================
+   CORRECTION AFFICHAGE RADAR MARCHIVA
+===================================== */
+
+.radar-wrapper {
+  position: relative;
+  width: min(820px, 96vw);
+  height: 760px;
+  margin: 0 auto;
+}
+
+.radar {
+  position: absolute;
+  width: 460px;
+  height: 460px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 2;
+}
+
+.radar-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.center-small {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.category {
+  --radius: 335px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 136px;
+  min-height: 70px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transform:
+    translate(-50%, -50%)
+    rotate(var(--angle))
+    translateY(calc(var(--radius) * -1))
+    rotate(calc(var(--angle) * -1));
+}
+
+.category-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.category-name {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cat-phone { --angle: -90deg; }
+.cat-mode { --angle: -50deg; }
+.cat-home { --angle: -10deg; }
+.cat-food { --angle: 30deg; }
+.cat-auto { --angle: 70deg; }
+.cat-electronic { --angle: 110deg; }
+.cat-beauty { --angle: 150deg; }
+.cat-services { --angle: 190deg; }
+.cat-other { --angle: 230deg; }
+
+@media (max-width: 850px) {
+  .radar-wrapper {
+    height: 650px;
+  }
+
+  .radar {
+    width: 380px;
+    height: 380px;
+  }
+
+  .category {
+    --radius: 285px;
+    width: 116px;
+    min-height: 62px;
+  }
+}
+
+@media (max-width: 650px) {
+  .radar-wrapper {
+    height: 560px;
+  }
+
+  .radar {
+    width: 310px;
+    height: 310px;
+  }
+
+  .category {
+    --radius: 220px;
+    width: 96px;
+    min-height: 52px;
+    padding: 6px;
+    gap: 5px;
+  }
+
+  .category-icon {
+    font-size: 18px;
+  }
+
+  .category-name {
+    font-size: 9px;
+  }
+
+  .center {
+    width: 82px;
+    height: 82px;
+  }
+}
+
+@media (max-width: 430px) {
+  .radar-wrapper {
+    height: 500px;
+  }
+
+  .radar {
+    width: 275px;
+    height: 275px;
+  }
+
+  .category {
+    --radius: 190px;
+    width: 80px;
+    min-height: 46px;
+    padding: 5px;
+    gap: 4px;
+  }
+
+  .category-icon {
+    font-size: 16px;
+  }
+
+  .category-name {
+    font-size: 8px;
+  }
+
+  .center {
+    width: 72px;
+    height: 72px;
+  }
+}

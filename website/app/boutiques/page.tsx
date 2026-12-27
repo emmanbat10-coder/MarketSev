@@ -1,595 +1,375 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import {
-  Search,
-  Store,
-  MapPin,
-  Package,
-  X,
-  ShieldCheck,
-  ChevronRight,
-  Loader2,
-} from "lucide-react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, MapPin, Package, RefreshCw, Search, ShieldCheck, Store, X } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
 
-// =======================================================
-// NORMALISER LE TEXTE
-// =======================================================
+/* ---------------------------------- Types --------------------------------- */
 
-function normalizeText(value: any): string {
+type StoreRow = {
+  id: number | string;
+  nom_boutique?: string | null;
+  description?: string | null;
+  ville?: string | null;
+  commune?: string | null;
+  quartier?: string | null;
+  avenue?: string | null;
+  image?: string | null;
+  created_at?: string | null;
+};
+
+type RankedStore = StoreRow & {
+  productCount: number;
+  popularityScore: number;
+  isPopular: boolean;
+};
+
+/* --------------------------------- Helpers -------------------------------- */
+
+function normalizeText(value: unknown): string {
   return String(value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
     .toLowerCase()
     .trim();
 }
 
-// =======================================================
-// DISTANCE DE LEVENSHTEIN
-// =======================================================
+// "bukavu", "BUKAVU " et "Bukavu" deviennent "Bukavu"
+function formatCity(value?: string | null) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s-])(\p{L})/gu, (_, separator, letter) => separator + letter.toUpperCase());
+}
 
 function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
   if (!a.length) return b.length;
   if (!b.length) return a.length;
 
-  const matrix: number[][] = [];
-
-  for (let i = 0; i <= b.length; i++) {
-    matrix[i] = [i];
-  }
-
-  for (let j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
-  }
+  let previous = Array.from({ length: a.length + 1 }, (_, i) => i);
 
   for (let i = 1; i <= b.length; i++) {
+    const current = [i];
     for (let j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
+      current[j] =
+        b[i - 1] === a[j - 1]
+          ? previous[j - 1]
+          : Math.min(previous[j - 1], current[j - 1], previous[j]) + 1;
     }
+    previous = current;
   }
 
-  return matrix[b.length][a.length];
+  return previous[a.length];
 }
 
-// =======================================================
-// SCORE DE RECHERCHE
-// =======================================================
-
-function getSearchScore(store: any, query: string): number {
-  const search = normalizeText(query);
-
-  if (!search) return 0;
-
-  const fields = [
-    { value: normalizeText(store.nom_boutique), exactScore: 100, containsScore: 80 },
-    { value: normalizeText(store.ville), exactScore: 70, containsScore: 55 },
-    { value: normalizeText(store.commune), exactScore: 65, containsScore: 50 },
-    { value: normalizeText(store.quartier), exactScore: 60, containsScore: 45 },
-    { value: normalizeText(store.avenue), exactScore: 55, containsScore: 40 },
-    { value: normalizeText(store.description), exactScore: 30, containsScore: 25 },
+function getSearchScore(store: StoreRow, search: string): number {
+  const fields: [unknown, number, number][] = [
+    [store.nom_boutique, 100, 80],
+    [store.ville, 70, 55],
+    [store.commune, 65, 50],
+    [store.quartier, 60, 45],
+    [store.avenue, 55, 40],
+    [store.description, 30, 25],
   ];
+  const maxDistance = search.length <= 4 ? 1 : 2;
+  let best = 0;
 
-  let bestScore = 0;
-
-  for (const field of fields) {
-    const value = field.value;
-
+  for (const [raw, exactScore, containsScore] of fields) {
+    const value = normalizeText(raw);
     if (!value) continue;
 
-    if (value === search) {
-      bestScore = Math.max(bestScore, field.exactScore);
-      continue;
-    }
-
-    if (value.includes(search)) {
-      bestScore = Math.max(bestScore, field.containsScore);
-      continue;
-    }
-
-    const words = value.split(/\s+/);
-
-    for (const word of words) {
-      if (!word || word.length < 2) continue;
-
-      const distance = levenshtein(search, word);
-      const maxDistance = search.length <= 4 ? 1 : 2;
-
-      if (distance <= maxDistance) {
-        bestScore = Math.max(bestScore, field.containsScore - 5);
-      }
+    if (value === search) best = Math.max(best, exactScore);
+    else if (value.includes(search)) best = Math.max(best, containsScore);
+    else if (
+      value.split(" ").some((word) => word.length >= 2 && levenshtein(search, word) <= maxDistance)
+    ) {
+      best = Math.max(best, containsScore - 5);
     }
   }
 
-  return bestScore;
+  return best;
 }
 
-// =======================================================
-// ÉCRAN BOUTIQUES - MARCHIVA
-// =======================================================
+/* ------------------------------- Composants ------------------------------- */
+
+const StoreCard = memo(function StoreCard({ store }: { store: RankedStore }) {
+  const [failed, setFailed] = useState(false);
+  const name = store.nom_boutique || "Boutique";
+  const image = store.image
+    ? `${store.image}${store.image.includes("?") ? "&" : "?"}v=${store.id}`
+    : "";
+  const address = [store.commune, store.quartier, store.avenue].filter(Boolean).join(" • ");
+
+  return (
+    <Link
+      href={`/store/${store.id}`}
+      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white transition hover:-translate-y-1 hover:border-emerald-500 hover:shadow-xl hover:shadow-emerald-900/10"
+    >
+      <div className="relative aspect-[16/10] overflow-hidden bg-emerald-50">
+        {image && !failed ? (
+          <img
+            src={image}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(true)}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-emerald-700">
+            <Store size={40} strokeWidth={1.5} />
+          </div>
+        )}
+        {store.isPopular && (
+          <span className="absolute left-3 top-3 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
+            Populaire
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-center gap-1.5">
+          <h2 className="truncate text-lg font-extrabold tracking-tight">{name}</h2>
+          <ShieldCheck size={17} className="shrink-0 text-emerald-600" />
+        </div>
+
+        {store.description?.trim() && (
+          <p className="mt-1 line-clamp-2 text-sm leading-5 text-neutral-600">{store.description.trim()}</p>
+        )}
+
+        <p className="mt-3 flex items-center gap-1.5 text-sm font-bold">
+          <MapPin size={15} className="shrink-0 text-emerald-700" />
+          <span className="truncate">{formatCity(store.ville) || "RDC"}</span>
+        </p>
+        {address && <p className="mt-0.5 line-clamp-1 pl-[21px] text-xs text-neutral-500">{address}</p>}
+
+        <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+          <span className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs font-bold text-emerald-800">
+            <Package size={14} />
+            {store.productCount} produit{store.productCount !== 1 ? "s" : ""}
+          </span>
+          <span className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white group-hover:bg-emerald-700">
+            Visiter <ArrowRight size={14} />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+});
+
+/* ---------------------------------- Page ---------------------------------- */
 
 export default function StoresPage() {
-  const router = useRouter();
-
-  // =====================================================
-  // ÉTATS
-  // =====================================================
-
-  const [stores, setStores] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
+  const [stores, setStores] = useState<RankedStore[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [searchText, setSearchText] = useState("");
-
-  const firstLoad = useRef(true);
-
-  // =====================================================
-  // CHARGER LES BOUTIQUES
-  // =====================================================
+  const [city, setCity] = useState(""); // clé normalisée de la ville choisie
+  const busy = useRef(false);
+  const lastLoad = useRef(0);
 
   const loadStores = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+
     try {
-      // Le chargeur plein écran s'affiche à la première ouverture,
-      // les rechargements suivants se font sans clignotement.
-      if (firstLoad.current) {
-        setLoading(true);
-      }
+      const { data: activeStores, error: activeError } = await supabase.rpc("get_active_store_ids");
+      if (activeError) throw activeError;
 
-      const { data: activeStores, error: activeStoresError } =
-        await supabase.rpc("get_active_store_ids");
-
-      if (activeStoresError) {
-        console.log("ERREUR get_active_store_ids :", activeStoresError);
-
-        setStores([]);
-        setProducts([]);
-        return;
-      }
-
-      const activeStoreIds = (activeStores || [])
-        .map((item: any) => Number(item.store_id))
+      const ids = (activeStores || [])
+        .map((item: { store_id?: number | string | null }) => Number(item.store_id))
         .filter((id: number) => Number.isFinite(id));
 
-      if (activeStoreIds.length === 0) {
+      if (!ids.length) {
         setStores([]);
-        setProducts([]);
+        setError(false);
         return;
       }
 
-      const { data: storesData, error: storesError } = await supabase
-        .from("stores")
-        .select(
-          `
-          id,
-          user_id,
-          nom_boutique,
-          description,
-          ville,
-          commune,
-          quartier,
-          avenue,
-          meuble,
-          numero_magasin,
-          whatsapp,
-          horaires,
-          image,
-          created_at
-        `
-        )
-        .in("id", activeStoreIds);
+      const [storesResult, productsResult] = await Promise.all([
+        supabase
+          .from("stores")
+          .select("id, nom_boutique, description, ville, commune, quartier, avenue, image, created_at")
+          .in("id", ids),
+        supabase
+          .from("products")
+          .select("store_id")
+          .eq("disponible", true)
+          .eq("status", "active")
+          .in("store_id", ids),
+      ]);
 
-      if (storesError) {
-        console.log("ERREUR STORES :", storesError);
+      if (storesResult.error) throw storesResult.error;
+      if (productsResult.error) console.log("ERREUR PRODUITS :", productsResult.error);
 
-        setStores([]);
-        setProducts([]);
-        return;
-      }
-
-      const { data: productsData, error: productsError } = await supabase
-        .from("products")
-        .select("id, store_id, disponible, status, created_at")
-        .in("store_id", activeStoreIds);
-
-      if (productsError) {
-        console.log("ERREUR PRODUITS :", productsError);
-      }
-
-      const allProducts = productsData || [];
-
-      const productCounts: Record<string, number> = {};
-
-      allProducts.forEach((product: any) => {
-        const storeId = String(product.store_id);
-
-        if (product.disponible === true && product.status === "active") {
-          productCounts[storeId] = (productCounts[storeId] || 0) + 1;
-        }
+      const counts: Record<string, number> = {};
+      (productsResult.data || []).forEach((product) => {
+        const key = String(product.store_id);
+        counts[key] = (counts[key] || 0) + 1;
       });
 
-      const storesWithScore = (storesData || []).map((store: any) => {
-        const productCount = productCounts[String(store.id)] || 0;
+      const time = (value?: string | null) => new Date(value || 0).getTime();
 
-        const productScore = productCount * 10;
+      const ranked = ((storesResult.data || []) as StoreRow[])
+        .map((store) => {
+          const productCount = counts[String(store.id)] || 0;
+          const days = store.created_at ? Math.max(0, (Date.now() - time(store.created_at)) / 86_400_000) : 0;
+          return { ...store, productCount, popularityScore: productCount * 10 + Math.min(20, days / 7) };
+        })
+        .sort((a, b) => b.popularityScore - a.popularityScore || time(b.created_at) - time(a.created_at))
+        .map((store, index) => ({ ...store, isPopular: index < 10 }));
 
-        let ageScore = 0;
-
-        if (store.created_at) {
-          const created = new Date(store.created_at).getTime();
-
-          const now = Date.now();
-
-          const days = Math.max(0, (now - created) / (1000 * 60 * 60 * 24));
-
-          ageScore = Math.min(20, days / 7);
-        }
-
-        const popularityScore = productScore + ageScore;
-
-        return {
-          ...store,
-          productCount,
-          popularityScore,
-        };
-      });
-
-      storesWithScore.sort((a: any, b: any) => {
-        if (b.popularityScore !== a.popularityScore) {
-          return b.popularityScore - a.popularityScore;
-        }
-
-        return (
-          new Date(b.created_at || 0).getTime() -
-          new Date(a.created_at || 0).getTime()
-        );
-      });
-
-      const finalStores = storesWithScore.map((store: any, index: number) => ({
-        ...store,
-        isPopular: index < 10,
-        popularityRank: index < 10 ? index + 1 : null,
-      }));
-
-      setStores(finalStores);
-      setProducts(allProducts);
-    } catch (error) {
-      console.log("ERREUR GÉNÉRALE STORES :", error);
-
-      setStores([]);
-      setProducts([]);
+      setStores(ranked);
+      setError(false);
+    } catch (loadError) {
+      // Les boutiques déjà affichées sont conservées
+      console.log("ERREUR STORES :", loadError);
+      setError(true);
     } finally {
-      firstLoad.current = false;
+      busy.current = false;
+      lastLoad.current = Date.now();
       setLoading(false);
     }
   }, []);
 
-  // =====================================================
-  // RECHARGEMENT À CHAQUE OUVERTURE (équivalent useFocusEffect)
-  // =====================================================
-
   useEffect(() => {
     void loadStores();
 
-    const onFocus = () => void loadStores();
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void loadStores();
+    // Au retour sur la page : une actualisation toutes les 30 s au maximum
+    const onReturn = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLoad.current > 30_000) {
+        void loadStores();
+      }
     };
 
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
     return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
     };
   }, [loadStores]);
 
-  // =====================================================
-  // RECHERCHE INTELLIGENTE
-  // =====================================================
-
-  const filteredStores = useMemo(() => {
-    const query = normalizeText(searchText);
-
-    if (!query) return stores;
-
-    const results = stores
-      .map((store: any) => ({
-        ...store,
-        searchScore: getSearchScore(store, query),
-      }))
-      .filter((store: any) => store.searchScore > 0);
-
-    results.sort((a: any, b: any) => {
-      if (b.searchScore !== a.searchScore) {
-        return b.searchScore - a.searchScore;
-      }
-
-      return b.popularityScore - a.popularityScore;
+  // Une seule entrée par ville, quelle que soit l'écriture
+  const cities = useMemo(() => {
+    const unique = new Map<string, string>();
+    stores.forEach((store) => {
+      const key = normalizeText(store.ville);
+      if (key && !unique.has(key)) unique.set(key, formatCity(store.ville));
     });
-
-    return results;
-  }, [stores, searchText]);
-
-  // =====================================================
-  // NOMBRE DE PRODUITS
-  // =====================================================
-
-  function getProductCount(storeId: number): number {
-    return products.filter(
-      (product: any) =>
-        Number(product.store_id) === Number(storeId) &&
-        product.disponible === true &&
-        product.status === "active"
-    ).length;
-  }
-
-  // =====================================================
-  // OUVRIR BOUTIQUE
-  // =====================================================
-
-  function openStore(store: any) {
-    router.push(`/store/${String(store.id)}`);
-  }
-
-  // =====================================================
-  // EFFACER RECHERCHE
-  // =====================================================
-
-  function clearSearch() {
-    setSearchText("");
-  }
-
-  // =====================================================
-  // CHARGEMENT
-  // =====================================================
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="mb-4 flex h-[68px] w-[68px] items-center justify-center rounded-[18px] bg-slate-100 dark:bg-slate-800">
-          <Store size={30} strokeWidth={1.8} className="text-emerald-600" />
-        </div>
-
-        <Loader2 size={34} className="animate-spin text-emerald-600" />
-
-        <p className="mt-3.5 text-sm font-medium text-slate-500 dark:text-slate-400">
-          Chargement des boutiques...
-        </p>
-      </div>
+    return Array.from(unique, ([key, label]) => ({ key, label })).sort((a, b) =>
+      a.label.localeCompare(b.label, "fr")
     );
-  }
+  }, [stores]);
 
-  // =====================================================
-  // AFFICHAGE
-  // =====================================================
+  const deferredSearch = useDeferredValue(searchText);
 
-  const hasSearch = searchText.trim().length > 0;
+  const filtered = useMemo(() => {
+    const list = city ? stores.filter((store) => normalizeText(store.ville) === city) : stores;
+    const query = normalizeText(deferredSearch);
+    if (!query) return list;
+
+    return list
+      .map((store) => ({ store, score: getSearchScore(store, query) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score || b.store.popularityScore - a.store.popularityScore)
+      .map((entry) => entry.store);
+  }, [stores, deferredSearch, city]);
+
+  const grid = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+  const chip = (active: boolean) =>
+    `shrink-0 rounded-lg border px-4 py-2 text-sm font-bold ${
+      active ? "border-emerald-600 bg-emerald-600 text-white" : "border-neutral-200 bg-white text-neutral-700"
+    }`;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* BANDEAU SUPÉRIEUR */}
+    <div className="min-h-screen bg-[#f6fbf8] text-neutral-900 [color-scheme:only_light]">
+      <header className="rounded-b-3xl bg-emerald-600 px-4 pb-6 pt-8">
+        <div className="mx-auto max-w-6xl">
+          <Link href="/" className="text-lg font-extrabold text-white">Marchiva</Link>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Boutiques</h1>
+          <p className="mt-1 text-sm text-emerald-50">Trouvez un vendeur près de chez vous.</p>
 
-      <header className="rounded-b-[24px] bg-[#15803D] px-3.5 pb-4 pt-8 sm:pt-10">
-        <div className="mx-auto max-w-3xl">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <div className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] bg-[#16A34A]">
-                <Store size={18} className="text-white" />
-              </div>
-
-              <span className="ml-[9px] text-[13px] font-extrabold tracking-[0.15em] text-white">
-                MARCHIVA
-              </span>
-            </div>
-
-            <span className="text-[11px] font-semibold text-[#A7D9BC]">
-              Boutiques vérifiées
-            </span>
-          </div>
-
-          <h1 className="mb-3 mt-3.5 text-2xl font-extrabold tracking-tight text-white">
-            Boutiques
-          </h1>
-
-          {/* RECHERCHE */}
-
-          <div className="flex h-12 items-center rounded-[10px] border border-slate-200 bg-white px-3.5 dark:border-slate-700 dark:bg-slate-900">
-            <Search size={20} className="shrink-0 text-slate-400" />
-
+          <div className="mt-5 flex max-w-2xl items-center gap-2 rounded-xl bg-white px-3.5 shadow-lg">
+            <Search size={20} className="shrink-0 text-emerald-700" />
             <input
-              type="text"
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(event) => setSearchText(event.target.value)}
               placeholder="Rechercher une boutique, une ville..."
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
+              aria-label="Rechercher une boutique"
               enterKeyHint="search"
-              className="ml-2.5 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent py-3.5 text-base outline-none placeholder:text-neutral-400"
             />
-
-            {searchText.length > 0 && (
-              <button
-                type="button"
-                aria-label="Effacer la recherche"
-                onClick={clearSearch}
-                className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-slate-100 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:hover:bg-slate-700"
-              >
-                <X size={15} className="text-slate-500 dark:text-slate-400" />
+            {searchText && (
+              <button type="button" aria-label="Effacer la recherche" onClick={() => setSearchText("")} className="p-1 text-neutral-500">
+                <X size={18} />
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* BARRE DE RÉSULTATS */}
-
-      <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-3.5 py-[11px]">
-          <span className="text-[13px] font-extrabold">
-            {filteredStores.length}{" "}
-            {hasSearch
-              ? filteredStores.length !== 1
-                ? "résultats"
-                : "résultat"
-              : filteredStores.length !== 1
-                ? "boutiques"
-                : "boutique"}
-          </span>
-
-          {hasSearch ? (
-            <span className="ml-2 flex-1 truncate text-right text-xs font-medium text-slate-500 dark:text-slate-400">
-              pour « {searchText.trim()} »
-            </span>
-          ) : (
-            <span className="ml-2 flex-1 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
-              Boutiques actif
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* LISTE */}
-
-      <main className="mx-auto max-w-3xl px-2.5 pb-10 pt-3">
-        {filteredStores.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-[26px] pt-[60px]">
-            <div className="flex h-20 w-20 items-center justify-center rounded-[22px] bg-slate-100 dark:bg-slate-800">
-              <Store size={38} strokeWidth={1.6} className="text-slate-400" />
-            </div>
-
-            <p className="mt-[18px] text-center text-[17px] font-bold">
-              Aucune boutique trouvée
-            </p>
-
-            <p className="mt-2 text-center text-[13px] leading-5 text-slate-500 dark:text-slate-400">
-              {searchText.trim()
-                ? "Essayez un autre nom, une autre ville ou un autre quartier."
-                : "Aucune boutique avec un abonnement actif pour le moment."}
-            </p>
-          </div>
-        ) : (
-          filteredStores.map((item: any) => {
-            const imageUrl = item.image
-              ? `${item.image}${item.image.includes("?") ? "&" : "?"}v=${item.id}`
-              : "";
-
-            const productCount = getProductCount(item.id);
-
-            return (
-              <div
-                key={String(item.id)}
-                role="link"
-                tabIndex={0}
-                onClick={() => openStore(item)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openStore(item);
-                  }
-                }}
-                className="mb-[18px] cursor-pointer overflow-hidden rounded-[14px] border border-slate-200 bg-white shadow-[0_6px_9px_rgba(0,0,0,0.18)] outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_18px_rgba(0,0,0,0.22)] focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none"
+      <main className="mx-auto max-w-6xl px-4 pb-12 pt-4">
+        {cities.length > 1 && (
+          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+            {[{ key: "", label: "Toutes les villes" }, ...cities].map((item) => (
+              <button
+                key={item.key || "toutes"}
+                type="button"
+                onClick={() => setCity(item.key)}
+                aria-pressed={city === item.key}
+                className={chip(city === item.key)}
               >
-                {/* PARTIE HAUTE */}
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-                <div className="flex p-3">
-                  <div className="flex h-[92px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800">
-                    {imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={imageUrl}
-                        alt={item.nom_boutique || "Boutique"}
-                        loading="lazy"
-                        className="h-[92px] w-[92px] object-cover"
-                      />
-                    ) : (
-                      <Store size={32} strokeWidth={1.6} className="text-emerald-600" />
-                    )}
-                  </div>
+        {error && (
+          <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>Chargement impossible. Vérifiez votre connexion.</span>
+            <button type="button" onClick={() => void loadStores()} className="flex shrink-0 items-center gap-1.5 font-bold">
+              <RefreshCw size={15} /> Réessayer
+            </button>
+          </div>
+        )}
 
-                  <div className="ml-3 min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <h2 className="truncate text-base font-extrabold tracking-tight">
-                        {item.nom_boutique || "Boutique"}
-                      </h2>
-
-                      <ShieldCheck
-                        size={16}
-                        strokeWidth={2.2}
-                        className="shrink-0 text-emerald-600"
-                      />
-                    </div>
-
-                    {/* DESCRIPTION DE LA BOUTIQUE */}
-
-                    {item.description?.trim() ? (
-                      <p className="mb-0.5 mt-[5px] line-clamp-2 text-xs leading-[17px] text-slate-500 dark:text-slate-400">
-                        {item.description.trim()}
-                      </p>
-                    ) : null}
-
-                    <div className="mt-[5px] flex w-fit items-center rounded-md bg-slate-100 px-2 py-[3px] dark:bg-slate-800">
-                      <span className="mr-[5px] h-1.5 w-1.5 rounded-full bg-green-600" />
-
-                      <span className="text-[10px] font-bold text-green-600">
-                        Boutique active
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex items-center">
-                      <MapPin size={13} className="shrink-0 text-slate-400" />
-
-                      <span className="ml-[5px] flex-1 truncate text-[13px] font-semibold text-slate-500 dark:text-slate-400">
-                        {item.ville || "RDC"}
-                      </span>
-                    </div>
-
-                    {(item.commune || item.quartier || item.avenue) && (
-                      <p className="mt-[3px] line-clamp-2 text-xs leading-[17px] text-slate-400">
-                        {item.commune || ""}
-                        {item.commune && item.quartier ? " • " : ""}
-                        {item.quartier || ""}
-                        {(item.commune || item.quartier) && item.avenue ? " • " : ""}
-                        {item.avenue || ""}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* PARTIE BASSE */}
-
-                <div className="flex items-center justify-between border-t border-slate-200 bg-slate-100 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-800/60">
-                  <div className="flex items-center">
-                    <Package size={15} className="text-emerald-600" />
-
-                    <span className="ml-1.5 text-[13px] font-bold text-emerald-600">
-                      {productCount} produit
-                      {productCount !== 1 ? "s" : ""}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center rounded-lg bg-emerald-600 py-2 pl-[13px] pr-[9px] transition group-hover:bg-emerald-700">
-                    <span className="mr-0.5 text-xs font-bold text-white">
-                      Visiter la boutique
-                    </span>
-
-                    <ChevronRight size={15} className="text-white" />
-                  </div>
-                </div>
-              </div>
-            );
-          })
+        {loading ? (
+          <div className={grid} aria-busy="true" aria-label="Chargement des boutiques">
+            {[1, 2, 3, 4, 5, 6].map((item) => (
+              <div key={item} className="h-72 animate-pulse rounded-2xl bg-emerald-100/60" />
+            ))}
+          </div>
+        ) : filtered.length ? (
+          <>
+            <p className="mb-3 text-sm font-bold">
+              {filtered.length} boutique{filtered.length !== 1 ? "s" : ""}
+              {searchText.trim() ? ` pour « ${searchText.trim()} »` : ""}
+            </p>
+            <div className={grid}>
+              {filtered.map((store) => <StoreCard key={store.id} store={store} />)}
+            </div>
+          </>
+        ) : (
+          !error && (
+            <div className="rounded-2xl border border-dashed border-emerald-300 bg-white px-6 py-12 text-center">
+              <Store size={40} className="mx-auto text-emerald-700" />
+              <p className="mt-3 font-extrabold">Aucune boutique trouvée</p>
+              <p className="mt-1 text-sm text-neutral-600">
+                {searchText.trim() || city
+                  ? "Essayez un autre nom, une autre ville ou un autre quartier."
+                  : "Aucune boutique avec un abonnement actif pour le moment."}
+              </p>
+            </div>
+          )
         )}
       </main>
     </div>

@@ -1,29 +1,59 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  MapPin,
-  MessageCircle,
-  Phone,
-  Heart,
-  Share2,
-  Package,
-  Clock3,
-  Store,
-  ChevronRight,
   ArrowLeft,
-  ShieldCheck,
-  Loader2,
   CheckCircle2,
+  Clock3,
+  Heart,
+  Loader2,
+  MapPin,
+  Package,
+  Phone,
+  Search,
+  Share2,
+  ShieldCheck,
+  Store,
   X,
 } from "lucide-react";
 
-import { supabase } from '@/lib/supabase';
+import { supabase } from "@/lib/supabase";
 
 // Ne pas modifier ces clés : elles sont déjà utilisées par l'application.
 const FAVORITES_KEY = "marketsev_favorites";
 const FAVORITE_DEVICE_KEY = "marchiva_favorite_device_id";
+const WHATSAPP_ICON = "/assets/image/whatsapp-logo-icon-isolated-on-transparent-background-free-png.png";
+
+/* ---------------------------------- Types --------------------------------- */
+
+type StoreData = {
+  id: number | string;
+  nom_boutique?: string | null;
+  description?: string | null;
+  image?: string | null;
+  ville?: string | null;
+  commune?: string | null;
+  quartier?: string | null;
+  avenue?: string | null;
+  meuble?: string | null;
+  numero_magasin?: string | null;
+  horaires?: string | null;
+  whatsapp?: string | null;
+  taux_change?: number | string | null;
+};
+
+type Product = {
+  id: number | string;
+  nom?: string | null;
+  image1?: string | null;
+  prix?: number | string | null;
+  prix_cdf?: number | string | null;
+  monnaie?: string | null;
+  prix_monnaie?: string | null;
+  currency?: string | null;
+};
 
 type FavoriteItem = {
   id: string;
@@ -42,137 +72,195 @@ type FavoriteItem = {
   numero_magasin?: string | null;
 };
 
-type FavoriteStatus = {
-  is_favorite: boolean;
-  favorite_count: number | string;
-};
+type FavoriteStatus = { is_favorite: boolean; favorite_count: number | string };
+type Toast = { title: string; message: string; type: "success" | "error" };
 
-// ======================================================
-// IDENTITÉ STABLE DU CLIENT POUR LES FAVORIS
-// ======================================================
+/* --------------------------------- Favoris -------------------------------- */
 
 async function getFavoriteDeviceId(): Promise<string> {
   try {
     const { data, error } = await supabase.auth.getSession();
-
-    if (!error && data.session?.user?.id) {
-      return `user-${data.session.user.id}`;
-    }
+    if (!error && data.session?.user?.id) return `user-${data.session.user.id}`;
   } catch (error) {
     console.log("Session indisponible pour les favoris :", error);
   }
 
   const savedId = localStorage.getItem(FAVORITE_DEVICE_KEY);
+  if (savedId?.trim()) return savedId;
 
-  if (savedId && savedId.trim()) {
-    return savedId;
-  }
-
-  const newId =
-    `device-${Date.now().toString(36)}-` +
-    `${Math.random().toString(36).slice(2)}-` +
-    Math.random().toString(36).slice(2);
-
+  const random = () => Math.random().toString(36).slice(2);
+  const newId = `device-${Date.now().toString(36)}-${random()}-${random()}`;
   localStorage.setItem(FAVORITE_DEVICE_KEY, newId);
-
   return newId;
 }
 
-function getRpcRow(data: any): FavoriteStatus | null {
-  if (Array.isArray(data)) {
-    return data.length > 0 ? data[0] : null;
-  }
-
-  return data ?? null;
+function getRpcRow(data: unknown): FavoriteStatus | null {
+  if (Array.isArray(data)) return (data[0] as FavoriteStatus) ?? null;
+  return (data as FavoriteStatus) ?? null;
 }
 
-// ======================================================
-// FORMATAGE DES PRIX
-// ======================================================
-
-function hasPriceValue(value: unknown): boolean {
-  return value !== null && value !== undefined && String(value).trim() !== "";
+function readLocalFavorites(): FavoriteItem[] {
+  const raw = localStorage.getItem(FAVORITES_KEY);
+  return raw ? JSON.parse(raw) : [];
 }
 
-function formatMoney(value: unknown): string {
-  if (!hasPriceValue(value)) {
-    return "";
-  }
-
-  const raw = String(value).trim();
-
-  const normalized = Number(raw.replace(/\s/g, "").replace(",", "."));
-
-  if (!Number.isFinite(normalized)) {
-    return raw;
-  }
-
-  return normalized.toLocaleString("fr-FR", {
-    maximumFractionDigits: 2,
-  });
+function writeLocalFavorites(items: FavoriteItem[]) {
+  localStorage.setItem(FAVORITES_KEY, JSON.stringify(items));
 }
 
-// ======================================================
-// PAGE BOUTIQUE
-// ======================================================
+function toFavorite(store: StoreData): FavoriteItem {
+  return {
+    id: String(store.id),
+    type: "store",
+    nom: store.nom_boutique || "Boutique",
+    image: store.image || null,
+    ville: store.ville || null,
+    commune: store.commune || null,
+    quartier: store.quartier || null,
+    avenue: store.avenue || null,
+    meuble: store.meuble || null,
+    numero_magasin: store.numero_magasin || null,
+  };
+}
+
+/* --------------------------------- Helpers -------------------------------- */
+
+const formatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
+function toNumber(value: unknown) {
+  const number = Number(String(value ?? "").replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+// Le taux (francs pour 1 $) est celui fixé par la boutique
+function getPrice(product: Product, rate: number) {
+  const prix = toNumber(product.prix);
+  const prixCdf = toNumber(product.prix_cdf);
+  const currency = String(product.monnaie ?? product.prix_monnaie ?? product.currency ?? "USD").toUpperCase();
+  const fc = (value: number) => `${formatter.format(Math.round(value))} FC`;
+  const usd = (value: number) => `${formatter.format(value)} $`;
+
+  const cdfAmount = currency.includes("CDF") ? prixCdf || prix : prix ? 0 : prixCdf;
+  if (cdfAmount) return { main: fc(cdfAmount), secondary: rate ? `≈ ${usd(cdfAmount / rate)}` : "" };
+
+  if (prix) {
+    const converted = rate ? prix * rate : prixCdf;
+    return converted
+      ? { main: fc(converted), secondary: `≈ ${usd(prix)}` }
+      : { main: usd(prix), secondary: "" };
+  }
+  return null;
+}
+
+function getProductImage(value?: string | null) {
+  const raw = String(value || "").trim();
+  if (!raw || /^(https?:|data:|blob:)/i.test(raw) || raw.startsWith("/")) return raw;
+  const path = raw.replace(/^products\//i, "");
+  return supabase.storage.from("products").getPublicUrl(path).data.publicUrl;
+}
+
+function buildAddress(store: StoreData) {
+  return [store.commune, store.quartier, store.avenue, store.meuble, store.numero_magasin]
+    .map((item) => String(item ?? "").trim())
+    .filter(Boolean)
+    .join(" • ");
+}
+
+function downloadFile(file: File) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ------------------------------- Composants ------------------------------- */
+
+const ProductCard = memo(function ProductCard({ product, rate }: { product: Product; rate: number }) {
+  const [failed, setFailed] = useState(false);
+  const image = getProductImage(product.image1);
+  const price = getPrice(product, rate);
+  const name = product.nom || "Produit";
+
+  return (
+    <Link
+      href={`/product/${product.id}`}
+      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white transition hover:-translate-y-1 hover:border-emerald-500 hover:shadow-xl hover:shadow-emerald-900/10"
+    >
+      <div className="aspect-square overflow-hidden border-b border-neutral-100">
+        {image && !failed ? (
+          <img
+            src={image}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(true)}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-2 bg-emerald-50 text-emerald-700">
+            <Package size={32} strokeWidth={1.5} />
+            <span className="text-xs">Sans image</span>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col p-3">
+        <h3 className="line-clamp-2 min-h-10 text-[15px] font-extrabold leading-5">{name}</h3>
+        <div className="mt-auto pt-2">
+          <p className={`font-extrabold text-emerald-700 ${price ? "text-lg" : "text-sm"}`}>
+            {price ? price.main : "Prix sur demande"}
+          </p>
+          <p className="min-h-4 text-xs font-semibold text-neutral-500">{price?.secondary}</p>
+        </div>
+        <span className="mt-2 rounded-lg bg-emerald-50 py-2 text-center text-xs font-bold text-emerald-800 group-hover:bg-emerald-600 group-hover:text-white">
+          Voir le produit
+        </span>
+      </div>
+    </Link>
+  );
+});
+
+function InfoRow({ Icon, label, value }: { Icon: typeof MapPin; label: string; value: string }) {
+  return (
+    <div className="flex gap-3">
+      <span className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+        <Icon size={19} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-neutral-500">{label}</p>
+        <p className="whitespace-pre-line text-sm font-semibold">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------- Page ---------------------------------- */
 
 export default function PublicStorePage() {
   const router = useRouter();
   const params = useParams();
-
-  const id = Array.isArray(params?.id)
-    ? params.id[0]
-    : (params?.id as string | undefined);
+  const id = Array.isArray(params?.id) ? params.id[0] : (params?.id as string | undefined);
 
   const [loading, setLoading] = useState(true);
-  const [store, setStore] = useState<any>(null);
-  const [products, setProducts] = useState<any[]>([]);
-
+  const [store, setStore] = useState<StoreData | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [query, setQuery] = useState("");
   const [favorite, setFavorite] = useState(false);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
   const [favoriteCount, setFavoriteCount] = useState(0);
-
-  // ====================================================
-  // MESSAGE TEMPORAIRE (remplace Alert.alert)
-  // ====================================================
-
-  const [toast, setToast] = useState<{
-    title: string;
-    message: string;
-    type: "success" | "error";
-  } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback(
-    (title: string, message: string, type: "success" | "error" = "success") => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      setToast({ title, message, type });
-      toastTimer.current = setTimeout(() => setToast(null), 3600);
-    },
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
+  const showToast = useCallback((title: string, message: string, type: Toast["type"] = "success") => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ title, message, type });
+    toastTimer.current = setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // ====================================================
-  // ANIMATION DU CŒUR
-  // ====================================================
-
-  const [favoriteScale, setFavoriteScale] = useState(1);
-
-  const animateFavorite = useCallback(() => {
-    setFavoriteScale(0.86);
-    setTimeout(() => setFavoriteScale(1.15), 90);
-    setTimeout(() => setFavoriteScale(1), 260);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
-
-  // ====================================================
-  // CHARGEMENT DE LA BOUTIQUE
-  // ====================================================
 
   const loadStore = useCallback(async () => {
     if (!id) {
@@ -190,13 +278,9 @@ export default function PublicStorePage() {
         .select("*")
         .eq("id", Number(id))
         .maybeSingle();
-      console.log("MARCHIVA DIAGNOSTIC BOUTIQUE", { id, numericId: Number(id), storeData, storeError });
 
       if (storeError || !storeData) {
-        if (storeError) {
-          console.log("Erreur chargement boutique :", storeError);
-        }
-
+        if (storeError) console.log("Erreur chargement boutique :", storeError);
         setStore(null);
         setProducts([]);
         return;
@@ -204,25 +288,18 @@ export default function PublicStorePage() {
 
       setStore(storeData);
 
-      const { data: productsData, error: productsError } = await supabase
+      const { data, error } = await supabase
         .from("products")
         .select("*")
         .eq("store_id", storeData.id)
         .eq("status", "active")
         .eq("disponible", true)
-        .order("created_at", {
-          ascending: false,
-        });
+        .order("created_at", { ascending: false });
 
-      if (productsError) {
-        console.log("Erreur chargement produits :", productsError);
-        setProducts([]);
-      } else {
-        setProducts(productsData || []);
-      }
+      if (error) console.log("Erreur chargement produits :", error);
+      setProducts(data || []);
     } catch (error) {
       console.log("Erreur générale boutique :", error);
-
       setStore(null);
       setProducts([]);
     } finally {
@@ -234,17 +311,11 @@ export default function PublicStorePage() {
     void loadStore();
   }, [loadStore]);
 
-  // ====================================================
-  // SYNCHRONISATION DES FAVORIS AVEC SUPABASE
-  // ====================================================
-
+  // Synchronisation des favoris avec Supabase
   useEffect(() => {
-    if (!store?.id) {
-      return;
-    }
+    if (!store?.id) return;
 
     let cancelled = false;
-
     const storeId = String(store.id);
     const numericStoreId = Number(store.id);
 
@@ -253,106 +324,54 @@ export default function PublicStorePage() {
       return;
     }
 
-    const readRemoteFavorite = async () => {
-      const deviceId = await getFavoriteDeviceId();
+    const isLocal = (item: FavoriteItem) => item.type === "store" && String(item.id) === storeId;
 
+    const readRemote = async () => {
       const { data, error } = await supabase.rpc("get_store_favorite_status", {
         p_store_id: numericStoreId,
-        p_device_id: deviceId,
+        p_device_id: await getFavoriteDeviceId(),
       });
-
-      if (error) {
-        throw error;
-      }
-
+      if (error) throw error;
       return getRpcRow(data);
     };
 
-    const loadAndSynchronize = async () => {
+    const synchronize = async () => {
       try {
-        const raw = localStorage.getItem(FAVORITES_KEY);
+        const localFavorites = readLocalFavorites();
+        const localExists = localFavorites.some(isLocal);
+        let status = await readRemote();
 
-        const localFavorites: FavoriteItem[] = raw ? JSON.parse(raw) : [];
-
-        const localExists = localFavorites.some(
-          (item) => item.type === "store" && String(item.id) === storeId
-        );
-
-        let status = await readRemoteFavorite();
-
-        let serverFavorite = Boolean(status?.is_favorite);
-
-        if (localExists && !serverFavorite) {
-          const deviceId = await getFavoriteDeviceId();
-
-          const { data: syncData, error: syncError } = await supabase.rpc(
-            "set_store_favorite",
-            {
-              p_store_id: numericStoreId,
-              p_device_id: deviceId,
-              p_is_favorite: true,
-            }
-          );
-
-          if (syncError) {
-            throw syncError;
-          }
-
-          status = getRpcRow(syncData);
-          serverFavorite = Boolean(status?.is_favorite);
+        if (localExists && !status?.is_favorite) {
+          const { data, error } = await supabase.rpc("set_store_favorite", {
+            p_store_id: numericStoreId,
+            p_device_id: await getFavoriteDeviceId(),
+            p_is_favorite: true,
+          });
+          if (error) throw error;
+          status = getRpcRow(data);
         }
 
-        if (serverFavorite && !localExists) {
-          const restoredFavorite: FavoriteItem = {
-            id: storeId,
-            type: "store",
-            nom: store.nom_boutique || "Boutique",
-            image: store.image || null,
-            ville: store.ville || null,
-            commune: store.commune || null,
-            quartier: store.quartier || null,
-            avenue: store.avenue || null,
-            meuble: store.meuble || null,
-            numero_magasin: store.numero_magasin || null,
-          };
+        const serverFavorite = Boolean(status?.is_favorite);
+        if (serverFavorite && !localExists) writeLocalFavorites([toFavorite(store), ...localFavorites]);
 
-          localStorage.setItem(
-            FAVORITES_KEY,
-            JSON.stringify([restoredFavorite, ...localFavorites])
-          );
-        }
-
-        if (cancelled) {
-          return;
-        }
-
+        if (cancelled) return;
         setFavorite(serverFavorite);
         setFavoriteCount(Number(status?.favorite_count ?? 0));
       } catch (error) {
         console.log("Erreur chargement des favoris globaux :", error);
-
         try {
-          const raw = localStorage.getItem(FAVORITES_KEY);
-
-          const localFavorites: FavoriteItem[] = raw ? JSON.parse(raw) : [];
-
-          const localExists = localFavorites.some(
-            (item) => item.type === "store" && String(item.id) === storeId
-          );
-
-          if (!cancelled) {
-            setFavorite(localExists);
-          }
+          if (!cancelled) setFavorite(readLocalFavorites().some(isLocal));
         } catch (localError) {
           console.log("Erreur lecture des favoris locaux :", localError);
         }
       }
     };
 
-    const refreshFavoriteCount = async () => {
+    const refresh = async () => {
+      // Aucune requête quand la page est en arrière-plan (économie de data)
+      if (document.hidden) return;
       try {
-        const status = await readRemoteFavorite();
-
+        const status = await readRemote();
         if (!cancelled && status) {
           setFavorite(Boolean(status.is_favorite));
           setFavoriteCount(Number(status.favorite_count ?? 0));
@@ -362,11 +381,8 @@ export default function PublicStorePage() {
       }
     };
 
-    void loadAndSynchronize();
-
-    const interval = setInterval(() => {
-      void refreshFavoriteCount();
-    }, 5000);
+    void synchronize();
+    const interval = setInterval(() => void refresh(), 5000);
 
     return () => {
       cancelled = true;
@@ -375,852 +391,312 @@ export default function PublicStorePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store?.id]);
 
-  // ====================================================
-  // CONTACT WHATSAPP
-  // ====================================================
-
-  function openWhatsApp() {
-    if (!store?.whatsapp) {
-      showToast(
-        "Information",
-        "WhatsApp n'est pas renseigné pour cette boutique.",
-        "error"
-      );
-      return;
-    }
-
-    const phone = String(store.whatsapp).replace(/\D/g, "");
-
-    if (!phone) {
-      showToast("Information", "Le numéro WhatsApp n'est pas valide.", "error");
-      return;
-    }
-
-    try {
-      window.open(`https://wa.me/${phone}`, "_blank", "noopener,noreferrer");
-    } catch {
-      showToast(
-        "Erreur",
-        "Impossible d'ouvrir WhatsApp sur cet appareil.",
-        "error"
-      );
-    }
-  }
-
-  // ====================================================
-  // APPEL TÉLÉPHONIQUE
-  // ====================================================
-
-  function callStore() {
-    if (!store?.whatsapp) {
-      showToast(
-        "Information",
-        "Le numéro de téléphone n'est pas renseigné.",
-        "error"
-      );
-      return;
-    }
-
-    const phone = String(store.whatsapp).replace(/[^\d+]/g, "");
-
-    try {
-      window.location.href = `tel:${phone}`;
-    } catch {
-      showToast(
-        "Erreur",
-        "Impossible d'ouvrir l'application téléphone.",
-        "error"
-      );
-    }
-  }
-
-  // ====================================================
-  // ADRESSE
-  // ====================================================
-
-  function buildAddress() {
-    return [
-      store?.commune,
-      store?.quartier,
-      store?.avenue,
-      store?.meuble,
-      store?.numero_magasin,
-    ]
-      .filter((item) => item && String(item).trim())
-      .map((item) => String(item).trim())
-      .join(" • ");
-  }
-
-  // ====================================================
-  // PARTAGE
-  // ====================================================
-
-  async function shareStore() {
-  if (!store) return;
-
-  try {
-    const storeName = store.nom_boutique || "Boutique Marchiva";
-    const storeUrl = `https://marchivapp.com/store/${store.id}`;
-    const address = buildAddress();
-
-    const message =
-      `${storeName}\n\n` +
-      `${store.description?.trim() ? store.description.trim() + "\n\n" : ""}` +
-      `Ville : ${store.ville || "RDC"}\n` +
-      `${address ? `Adresse : ${address}\n` : ""}` +
-      `WhatsApp : ${store.whatsapp || "Non renseignÃ©"}\n\n` +
-      `DÃ©couvrez cette boutique sur Marchiva :\n${storeUrl}`;
-
-    let file: File | null = null;
-
-    if (imageUrl) {
-      const response = await fetch(imageUrl);
-      if (!response.ok) throw new Error("Image inaccessible");
-
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("Image vide");
-
-      const mime = blob.type || "image/jpeg";
-      const extension = mime.includes("png") ? "png" : "jpg";
-
-      file = new File(
-        [blob],
-        `marchiva-boutique-${store.id}.${extension}`,
-        { type: mime }
-      );
-    }
-
-    if (navigator.share) {
-      if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          title: storeName,
-          text: message,
-          files: [file]
-        });
-        return;
-      }
-
-      await navigator.share({
-        title: storeName,
-        text: message
-      });
-
-      if (file) {
-        const objectUrl = URL.createObjectURL(file);
-        const link = document.createElement("a");
-        link.href = objectUrl;
-        link.download = file.name;
-        link.click();
-        URL.revokeObjectURL(objectUrl);
-      }
-      return;
-    }
-
-    if (file) {
-      const objectUrl = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = file.name;
-      link.click();
-      URL.revokeObjectURL(objectUrl);
-    }
-
-    await navigator.clipboard.writeText(message);
-    showToast("Partage", "Photo tÃ©lÃ©chargÃ©e et informations copiÃ©es.");
-  } catch (error: any) {
-    if (error?.name === "AbortError") return;
-    console.error("Erreur partage boutique :", error);
-    showToast("Partage", "Impossible de partager cette boutique.", "error");
-  }
-}
-
-  // ====================================================
-  // AJOUTER OU RETIRER UN FAVORI
-  // ====================================================
-
   async function toggleFavorite() {
-    if (!store || favoriteLoading) {
-      return;
-    }
+    if (!store || favoriteLoading) return;
 
     const numericStoreId = Number(store.id);
-
     if (!Number.isSafeInteger(numericStoreId)) {
       showToast("Erreur", "L'identifiant de cette boutique est invalide.", "error");
       return;
     }
 
-    animateFavorite();
-
     try {
       setFavoriteLoading(true);
 
-      const deviceId = await getFavoriteDeviceId();
-      const nextFavorite = !favorite;
-
       const { data, error } = await supabase.rpc("set_store_favorite", {
         p_store_id: numericStoreId,
-        p_device_id: deviceId,
-        p_is_favorite: nextFavorite,
+        p_device_id: await getFavoriteDeviceId(),
+        p_is_favorite: !favorite,
       });
-
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const status = getRpcRow(data);
-
-      if (!status) {
-        throw new Error("Supabase n'a renvoyé aucun résultat pour le favori.");
-      }
+      if (!status) throw new Error("Supabase n'a renvoyé aucun résultat pour le favori.");
 
       const remoteFavorite = Boolean(status.is_favorite);
-      const remoteCount = Number(status.favorite_count ?? 0);
 
       try {
-        const raw = localStorage.getItem(FAVORITES_KEY);
-
-        const localFavorites: FavoriteItem[] = raw ? JSON.parse(raw) : [];
-
-        const otherFavorites = localFavorites.filter(
-          (item) =>
-            !(item.type === "store" && String(item.id) === String(store.id))
+        const others = readLocalFavorites().filter(
+          (item) => !(item.type === "store" && String(item.id) === String(store.id))
         );
-
-        if (remoteFavorite) {
-          const newFavorite: FavoriteItem = {
-            id: String(store.id),
-            type: "store",
-            nom: store.nom_boutique || "Boutique",
-            image: store.image || null,
-            ville: store.ville || null,
-            commune: store.commune || null,
-            quartier: store.quartier || null,
-            avenue: store.avenue || null,
-            meuble: store.meuble || null,
-            numero_magasin: store.numero_magasin || null,
-          };
-
-          localStorage.setItem(
-            FAVORITES_KEY,
-            JSON.stringify([newFavorite, ...otherFavorites])
-          );
-        } else {
-          localStorage.setItem(FAVORITES_KEY, JSON.stringify(otherFavorites));
-        }
+        writeLocalFavorites(remoteFavorite ? [toFavorite(store), ...others] : others);
       } catch (localError) {
-        console.log(
-          "Favori serveur enregistré, liste locale non actualisée :",
-          localError
-        );
+        console.log("Favori serveur enregistré, liste locale non actualisée :", localError);
       }
 
       setFavorite(remoteFavorite);
-      setFavoriteCount(remoteCount);
+      setFavoriteCount(Number(status.favorite_count ?? 0));
 
-      if (remoteFavorite) {
-        let notificationsEnabled = false;
-
-        try {
-          notificationsEnabled = false;
-        } catch (notificationError) {
-          console.log("Erreur activation suivi boutique :", notificationError);
-        }
-
-        showToast(
-          "Boutique ajoutée ❤️",
-          notificationsEnabled
-            ? `${
-                store.nom_boutique || "Cette boutique"
-              } est maintenant dans vos favoris. Vous pourrez recevoir les notifications disponibles.`
-            : "La boutique a été ajoutée à vos favoris."
-        );
-      } else {
-        showToast("Favoris", "Boutique retirée de vos favoris.");
-      }
+      if (remoteFavorite) showToast("Boutique ajoutée", "La boutique a été ajoutée à vos favoris.");
+      else showToast("Favoris", "Boutique retirée de vos favoris.");
     } catch (error) {
       console.log("Erreur modification des favoris globaux :", error);
-
-      showToast(
-        "Erreur",
-        "Impossible de modifier le compteur partagé. Vérifiez la connexion puis réessayez.",
-        "error"
-      );
+      showToast("Erreur", "Impossible de modifier le compteur partagé. Vérifiez la connexion puis réessayez.", "error");
     } finally {
       setFavoriteLoading(false);
     }
   }
 
-  // ====================================================
-  // ÉCRAN DE CHARGEMENT
-  // ====================================================
+  function openWhatsApp() {
+    if (!store?.whatsapp) {
+      showToast("Information", "WhatsApp n'est pas renseigné pour cette boutique.", "error");
+      return;
+    }
+    const phone = String(store.whatsapp).replace(/\D/g, "");
+    if (!phone) {
+      showToast("Information", "Le numéro WhatsApp n'est pas valide.", "error");
+      return;
+    }
+    window.open(`https://wa.me/${phone}`, "_blank", "noopener,noreferrer");
+  }
+
+  function callStore() {
+    if (!store?.whatsapp) {
+      showToast("Information", "Le numéro de téléphone n'est pas renseigné.", "error");
+      return;
+    }
+    window.location.href = `tel:${String(store.whatsapp).replace(/[^\d+]/g, "")}`;
+  }
+
+  const imageUrl = store?.image
+    ? `${store.image}${store.image.includes("?") ? "&" : "?"}v=${store.id}`
+    : "";
+
+  async function shareStore() {
+    if (!store) return;
+
+    try {
+      const storeName = store.nom_boutique || "Boutique Marchiva";
+      const address = buildAddress(store);
+      const message =
+        `${storeName}\n\n` +
+        (store.description?.trim() ? `${store.description.trim()}\n\n` : "") +
+        `Ville : ${store.ville || "RDC"}\n` +
+        (address ? `Adresse : ${address}\n` : "") +
+        `WhatsApp : ${store.whatsapp || "Non renseigné"}\n\n` +
+        `Découvrez cette boutique sur Marchiva :\nhttps://marchivapp.com/store/${store.id}`;
+
+      let file: File | null = null;
+
+      // Si la photo est inaccessible, on partage quand même le texte
+      if (imageUrl) {
+        try {
+          const response = await fetch(imageUrl);
+          const blob = response.ok ? await response.blob() : null;
+          if (blob?.size) {
+            const mime = blob.type || "image/jpeg";
+            const extension = mime.includes("png") ? "png" : "jpg";
+            file = new File([blob], `marchiva-boutique-${store.id}.${extension}`, { type: mime });
+          }
+        } catch (imageError) {
+          console.log("Photo non jointe :", imageError);
+        }
+      }
+
+      if (navigator.share) {
+        if (file && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ title: storeName, text: message, files: [file] });
+          return;
+        }
+        await navigator.share({ title: storeName, text: message });
+        if (file) downloadFile(file);
+        return;
+      }
+
+      if (file) downloadFile(file);
+      await navigator.clipboard.writeText(message);
+      showToast("Partage", file ? "Photo téléchargée et informations copiées." : "Informations copiées.");
+    } catch (error) {
+      if ((error as Error)?.name === "AbortError") return;
+      console.error("Erreur partage boutique :", error);
+      showToast("Partage", "Impossible de partager cette boutique.", "error");
+    }
+  }
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
-        <div className="mb-5 flex h-[76px] w-[76px] items-center justify-center rounded-3xl bg-[#E8F5EC] dark:bg-slate-800">
-          <Store size={34} strokeWidth={1.8} className="text-emerald-700" />
+      <div className="mx-auto max-w-6xl animate-pulse p-4" aria-label="Chargement de la boutique" aria-busy="true">
+        <div className="h-44 rounded-3xl bg-emerald-100" />
+        <div className="mx-4 -mt-12 h-40 rounded-3xl border border-neutral-200 bg-white" />
+        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[1, 2, 3, 4].map((item) => <div key={item} className="aspect-[3/4] rounded-2xl bg-neutral-100" />)}
         </div>
-
-        <Loader2 size={34} className="animate-spin text-emerald-700" />
-
-        <p className="mt-4 text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-          Marchiva
-        </p>
-
-        <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
-          Chargement de la boutique...
-        </p>
       </div>
     );
   }
 
-  // ====================================================
-  // BOUTIQUE INTROUVABLE
-  // ====================================================
-
   if (!store) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-7 dark:bg-slate-950">
-        <div className="flex h-[86px] w-[86px] items-center justify-center rounded-[26px] bg-slate-100 dark:bg-slate-800">
-          <Store size={42} strokeWidth={1.6} className="text-slate-400" />
-        </div>
-
-        <h1 className="mt-5 text-center text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-          Boutique introuvable
-        </h1>
-
-        <p className="mt-2 max-w-[290px] text-center text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-white px-7 text-center">
+        <Store size={48} strokeWidth={1.5} className="text-emerald-700" />
+        <h1 className="mt-5 text-xl font-extrabold text-neutral-900">Boutique introuvable</h1>
+        <p className="mt-2 max-w-xs text-sm text-neutral-600">
           Cette boutique n'est pas disponible ou ne peut pas être affichée.
         </p>
-
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="mt-6 flex items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-6 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 active:scale-95"
-        >
-          <ArrowLeft size={18} />
-          Retour
+        <button type="button" onClick={() => router.back()} className="mt-6 flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white">
+          <ArrowLeft size={18} /> Retour
         </button>
       </div>
     );
   }
 
-  const imageUrl = store.image
-    ? `${store.image}${store.image.includes("?") ? "&" : "?"}v=${store.id}`
-    : "";
+  const name = store.nom_boutique || "Boutique";
+  const rate = toNumber(store.taux_change);
+  const search = query.trim().toLowerCase();
+  const visibleProducts = search
+    ? products.filter((product) => (product.nom || "").toLowerCase().includes(search))
+    : products;
 
-  const address = buildAddress();
-
-  // ====================================================
-  // INTERFACE PRINCIPALE
-  // ====================================================
+  const iconButton =
+    "flex h-11 w-11 items-center justify-center rounded-xl bg-white text-emerald-800 shadow-md transition active:scale-95";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* EN-TÊTE */}
+    <div className="min-h-screen bg-[#f6fbf8] text-neutral-900 [color-scheme:only_light]">
+      <div className="mx-auto max-w-6xl px-4 pb-12">
+        {/* Couverture */}
+        <div className="flex h-44 items-start justify-between rounded-b-3xl bg-emerald-600 p-4 sm:h-52">
+          <button type="button" aria-label="Retour" onClick={() => router.back()} className={iconButton}>
+            <ArrowLeft size={20} />
+          </button>
+          <span className="pt-2.5 text-lg font-extrabold text-white">Marchiva</span>
+          <button type="button" aria-label="Partager la boutique" onClick={shareStore} className={iconButton}>
+            <Share2 size={19} />
+          </button>
+        </div>
 
-      <section className="relative overflow-hidden rounded-b-[32px] bg-[#046843] px-4 pb-6 pt-6">
-        <div className="pointer-events-none absolute -right-20 -top-[130px] h-60 w-60 rounded-full bg-white/5" />
-        <div className="pointer-events-none absolute -left-[110px] top-[150px] h-[180px] w-[180px] rounded-full bg-green-500/10" />
-
-        <div className="relative mx-auto flex max-w-3xl flex-col items-center">
-          <div className="z-[2] mb-3.5 flex h-12 w-full items-center justify-between">
-            <button
-              type="button"
-              aria-label="Retour"
-              onClick={() => router.back()}
-              className="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-white/15 bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
-            >
-              <ArrowLeft size={21} />
-            </button>
-
-            <div className="flex items-center justify-center gap-[7px]">
-              <Store size={16} className="text-green-300" />
-              <span className="text-xs font-extrabold tracking-[0.18em] text-white">
-                MARCHIVA
-              </span>
-            </div>
-
-            <button
-              type="button"
-              aria-label="Partager la boutique"
-              onClick={shareStore}
-              className="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-white/15 bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
-            >
-              <Share2 size={19} />
-            </button>
-          </div>
-
-          {/* LOGO */}
-
-          <div className="relative h-[145px] w-[145px] rounded-[63px] border-[3px] border-white/20 bg-white p-1 shadow-[0_6px_12px_rgba(0,0,0,0.22)]">
-            <div className="h-full w-full overflow-hidden rounded-[52px] bg-[#E8F5EC]">
+        {/* Carte d'identité */}
+        <header className="relative mx-2 -mt-20 rounded-3xl border border-neutral-200 bg-white p-5 shadow-xl shadow-emerald-900/10 sm:mx-6 sm:p-7">
+          <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+            <div className="flex h-28 w-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-neutral-200 bg-emerald-50">
               {imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={imageUrl}
-                  alt={store.nom_boutique || "Boutique"}
-                  className="h-full w-full rounded-[52px] bg-white object-cover"
-                />
+                <img src={imageUrl} alt={name} className="h-full w-full bg-white object-cover" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-[#E8F5EC]">
-                  <Store size={46} strokeWidth={1.6} className="text-emerald-700" />
-                </div>
+                <Store size={44} strokeWidth={1.5} className="text-emerald-700" />
               )}
             </div>
-
-            <div className="absolute -right-0.5 bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-[#046843] bg-emerald-600">
-              <ShieldCheck size={15} strokeWidth={2.5} className="text-white" />
-            </div>
-          </div>
-
-          {/* NOM DE LA BOUTIQUE */}
-
-          <h1 className="mt-4 line-clamp-2 max-w-[94%] text-center text-2xl font-extrabold leading-[30px] tracking-tight text-white">
-            {store.nom_boutique || "Boutique"}
-          </h1>
-
-          <div className="mt-2.5 flex items-center rounded-full border border-white/15 bg-white/10 px-3 py-1.5">
-            <span className="mr-[7px] h-[7px] w-[7px] rounded-full bg-green-400" />
-            <span className="text-[11px] font-bold tracking-wide text-emerald-100">
-              Boutique sur Marchiva
-            </span>
-          </div>
-
-          {/* VILLE */}
-
-          <div className="mt-3.5 flex max-w-[95%] items-center justify-center">
-            <MapPin size={16} className="shrink-0 text-[#A7D9BC]" />
-            <span className="ml-1.5 truncate text-[13px] font-semibold text-[#CDE7D8]">
-              {store.ville || "République démocratique du Congo"}
-            </span>
-          </div>
-
-          {/* INFORMATIONS DE LA BOUTIQUE */}
-
-          <div className="mt-[22px] w-full rounded-[20px] bg-white p-[18px] shadow-[0_6px_14px_rgba(0,0,0,0.12)] dark:border dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-            <div className="mb-4 flex items-center">
-              <div className="flex h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-[#E8F5EC] dark:bg-slate-800">
-                <Store size={19} className="text-emerald-700" />
-              </div>
-
-              <div className="ml-3 flex-1">
-                <p className="text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                  Informations de la boutique
-                </p>
-                <p className="mt-[3px] text-xs text-slate-500 dark:text-slate-400">
-                  Tout ce qu'il faut savoir
-                </p>
-              </div>
-            </div>
-
-            <div className="pb-3.5">
-              <p className="mb-1.5 text-[10px] font-extrabold tracking-[0.1em] text-slate-400">
-                À PROPOS
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{name}</h1>
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-sm text-neutral-600 sm:justify-start">
+                <MapPin size={15} className="shrink-0 text-emerald-700" />
+                {store.ville || "République démocratique du Congo"}
               </p>
-
-              <p className="whitespace-pre-line text-[13px] leading-[21px] text-slate-500 dark:text-slate-400">
-                {store.description?.trim()
-                  ? store.description.trim()
-                  : "Cette boutique propose des produits sur Marchiva. Contactez le commerçant pour obtenir plus d'informations."}
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
+                <ShieldCheck size={14} /> Boutique sur Marchiva
               </p>
             </div>
-
-            <div className="my-3 h-px bg-slate-200 dark:bg-slate-800" />
-
-            <div className="flex items-start">
-              <div className="mr-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[#E8F5EC] dark:bg-slate-800">
-                <MapPin size={18} className="text-emerald-700" />
-              </div>
-
-              <div className="flex-1 pt-px">
-                <p className="mb-1.5 text-[10px] font-extrabold tracking-[0.1em] text-slate-400">
-                  ADRESSE
-                </p>
-                <p className="text-[13px] font-semibold leading-5">
-                  {address || "Adresse non renseignée"}
-                </p>
-              </div>
-            </div>
-
-            <div className="my-3 h-px bg-slate-200 dark:bg-slate-800" />
-
-            <div className="flex items-start">
-              <div className="mr-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[#E8F5EC] dark:bg-slate-800">
-                <Clock3 size={18} className="text-emerald-700" />
-              </div>
-
-              <div className="flex-1 pt-px">
-                <p className="mb-1.5 text-[10px] font-extrabold tracking-[0.1em] text-slate-400">
-                  HORAIRES D'OUVERTURE
-                </p>
-                <p className="whitespace-pre-line text-[13px] font-semibold leading-5">
-                  {store.horaires?.trim()
-                    ? store.horaires.trim()
-                    : "Horaires non renseignés"}
-                </p>
-              </div>
+            <div className="flex gap-3">
+              {[
+                { value: products.length, label: "Produits" },
+                { value: favoriteCount, label: "Favoris" },
+              ].map((stat) => (
+                <div key={stat.label} className="w-24 rounded-xl bg-emerald-50 py-3 text-center">
+                  <p className="text-2xl font-extrabold tabular-nums text-emerald-800">{stat.value}</p>
+                  <p className="text-xs text-neutral-600">{stat.label}</p>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* STATISTIQUES */}
-
-          <div className="mt-3 flex w-full items-center rounded-[20px] bg-white px-3 py-4 shadow-[0_4px_10px_rgba(0,0,0,0.1)] dark:border dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-            <div className="flex min-w-0 flex-1 items-center px-1">
-              <div className="mr-2.5 flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] bg-[#E8F5EC] dark:bg-slate-800">
-                <Package size={20} className="text-emerald-700" />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold leading-[14px] text-slate-500 dark:text-slate-400">
-                  Produits disponibles
-                </p>
-                <p className="mt-0.5 text-[22px] font-extrabold leading-[27px] tracking-tight tabular-nums">
-                  {products.length}
-                </p>
-                <p className="mt-0.5 text-[10px] text-slate-400">
-                  Dans cette boutique
-                </p>
-              </div>
-            </div>
-
-            <div className="mx-1.5 h-[52px] w-px bg-slate-200 dark:bg-slate-800" />
-
-            <div className="flex min-w-0 flex-1 items-center px-1">
-              <div className="mr-2.5 flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] bg-[#FFF1F3] dark:bg-slate-800">
-                <Heart
-                  size={20}
-                  className="text-rose-600"
-                  fill={favorite ? "#E11D48" : "transparent"}
-                />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold leading-[14px] text-slate-500 dark:text-slate-400">
-                  Favoris
-                </p>
-                <p className="mt-0.5 text-[22px] font-extrabold leading-[27px] tracking-tight tabular-nums">
-                  {favoriteCount}
-                </p>
-                <p className="mt-0.5 text-[10px] text-slate-400">
-                  {favorite ? "Boutique enregistrée" : "Favoris de la boutique"}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <main className="mx-auto max-w-3xl">
-        {/* CONTACTER LA BOUTIQUE */}
-
-        <section className="px-4 pb-1 pt-[26px]">
-          <p className="mb-3 ml-0.5 text-[11px] font-extrabold leading-[14px] tracking-[0.12em] text-slate-400">
-            CONTACTER LA BOUTIQUE
-          </p>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <button
-              type="button"
-              onClick={openWhatsApp}
-              className="flex min-h-[68px] flex-1 items-center rounded-2xl bg-emerald-600 px-[13px] py-[11px] text-left shadow-[0_4px_8px_rgba(5,150,105,0.28)] transition hover:bg-emerald-700 active:scale-[0.98]"
-            >
-              <span className="flex h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-white/20">
-                <MessageCircle size={21} className="text-white" />
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <button type="button" onClick={openWhatsApp} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-bold text-white hover:bg-emerald-700">
+              <span className="rounded-md bg-white p-0.5">
+                <img src={WHATSAPP_ICON} alt="" className="h-6 w-6 object-contain" />
               </span>
-
-              <span className="ml-3 flex-1">
-                <span className="block text-[15px] font-extrabold text-white">
-                  WhatsApp
-                </span>
-                <span className="mt-[3px] block text-xs text-white/85">
-                  Envoyer un message
-                </span>
-              </span>
-
-              <ChevronRight size={19} className="text-white" />
+              WhatsApp
             </button>
-
-            <button
-              type="button"
-              onClick={callStore}
-              className="flex min-h-[68px] flex-1 items-center rounded-2xl border-[1.5px] border-[#CFE0FB] bg-white px-[13px] py-[11px] text-left transition hover:bg-blue-50 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
-            >
-              <span className="flex h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-[#EAF2FF] dark:bg-slate-800">
-                <Phone size={20} className="text-blue-600" />
-              </span>
-
-              <span className="ml-3 flex-1">
-                <span className="block text-[15px] font-extrabold text-[#1D4F91] dark:text-slate-100">
-                  Appeler
-                </span>
-                <span className="mt-[3px] block text-xs text-slate-500 dark:text-slate-400">
-                  Contact direct
-                </span>
-              </span>
-
-              <ChevronRight size={19} className="text-blue-600" />
+            <button type="button" onClick={callStore} className="flex items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50">
+              <Phone size={18} /> Appeler
             </button>
-          </div>
-
-          {/* FAVORIS ET PARTAGE */}
-
-          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
             <button
               type="button"
               onClick={toggleFavorite}
               disabled={favoriteLoading}
-              className={`flex min-h-[68px] flex-1 items-center rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
-                favorite
-                  ? "border-[#F8D3DA] bg-[#FFF7F8] dark:border-slate-800 dark:bg-slate-800"
-                  : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
+              aria-pressed={favorite}
+              className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-bold transition active:scale-95 ${
+                favorite ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-neutral-200 hover:border-emerald-500"
               }`}
             >
-              <span
-                style={{
-                  transform: `scale(${favoriteScale})`,
-                  transition: "transform 120ms ease-out",
-                }}
-                className={`flex h-[42px] w-[42px] items-center justify-center rounded-[13px] ${
-                  favorite
-                    ? "bg-[#FDE7EC] dark:bg-slate-700"
-                    : "bg-slate-100 dark:bg-slate-800"
-                }`}
-              >
-                {favoriteLoading ? (
-                  <Loader2 size={20} className="animate-spin text-rose-600" />
-                ) : (
-                  <Heart
-                    size={21}
-                    className={favorite ? "text-rose-600" : "text-slate-500"}
-                    fill={favorite ? "#E11D48" : "transparent"}
-                  />
-                )}
-              </span>
-
-              <span className="ml-3 mr-1.5 flex-1">
-                <span className="block text-[13px] font-bold">
-                  {favorite ? "Dans vos favoris" : "Ajouter aux favoris"}
-                </span>
-                <span className="mt-[3px] block text-[11px] leading-[15px] text-slate-500 dark:text-slate-400">
-                  {favorite ? "Suivi activé" : "Retrouver facilement"}
-                </span>
-              </span>
-
-              <ChevronRight size={17} className="text-slate-400" />
+              {favoriteLoading ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <Heart size={18} fill={favorite ? "currentColor" : "none"} />
+              )}
+              {favorite ? "En favori" : "Favori"}
             </button>
-
-            <button
-              type="button"
-              onClick={shareStore}
-              className="flex min-h-[68px] flex-1 items-center rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
-            >
-              <span className="flex h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-[#EAF2FF] dark:bg-slate-800">
-                <Share2 size={21} className="text-blue-600" />
-              </span>
-
-              <span className="ml-3 mr-1.5 flex-1">
-                <span className="block text-[13px] font-bold">Partager</span>
-                <span className="mt-[3px] block text-[11px] leading-[15px] text-slate-500 dark:text-slate-400">
-                  Faire découvrir la boutique
-                </span>
-              </span>
-
-              <ChevronRight size={17} className="text-slate-400" />
+            <button type="button" onClick={shareStore} className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 py-3 text-sm font-bold hover:border-emerald-500">
+              <Share2 size={18} /> Partager
             </button>
           </div>
-        </section>
+        </header>
 
-        {/* CATALOGUE DES PRODUITS */}
-
-        <section className="px-4 pb-5 pt-7">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex-1 pr-2.5">
-              <h2 className="text-[21px] font-extrabold tracking-tight">
-                Nos produits
-              </h2>
-              <p className="mt-1 text-xs leading-[17px] text-slate-500 dark:text-slate-400">
-                Découvrez les articles de cette boutique
-              </p>
-            </div>
-
-            <div className="flex h-9 min-w-[46px] items-center justify-center rounded-xl bg-[#E8F5EC] px-[11px] dark:bg-slate-800">
-              <Package size={16} className="text-emerald-700" />
-              <span className="ml-[5px] text-[13px] font-extrabold text-emerald-700">
-                {products.length}
-              </span>
-            </div>
-          </div>
-
-          {products.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {products.map((product) => {
-                const currency = String(
-                  product.monnaie ?? product.prix_monnaie ?? product.currency ?? "USD"
-                )
-                  .trim()
-                  .toUpperCase();
-
-                const mainPriceExists = hasPriceValue(product.prix);
-                const cdfPriceExists = hasPriceValue(product.prix_cdf);
-                const isCdfOnly = currency === "CDF";
-
-                const usdPriceExists = !isCdfOnly && mainPriceExists;
-
-                const cdfPriceValue = cdfPriceExists
-                  ? product.prix_cdf
-                  : isCdfOnly && mainPriceExists
-                    ? product.prix
-                    : null;
-
-                const cdfPriceVisible = hasPriceValue(cdfPriceValue);
-
-                const hasAnyPrice = usdPriceExists || cdfPriceVisible;
-
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    onClick={() => router.push(`/product/${product.id}`)}
-                    className="group overflow-hidden rounded-[18px] border border-slate-200 bg-white p-2 text-left shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none"
-                  >
-                    <div className="relative h-[150px] w-full overflow-hidden rounded-[13px] bg-[#E8F5EC] dark:bg-slate-800">
-                      {product.image1 ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={product.image1}
-                          alt={product.nom || "Produit"}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center">
-                          <Package size={35} className="text-emerald-700" />
-                          <span className="mt-[7px] text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            Sans image
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="absolute bottom-[7px] left-[7px] flex items-center rounded-lg bg-white/95 px-2 py-[5px] dark:bg-slate-800">
-                        <span className="mr-[5px] h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-                          Disponible
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="px-1 pb-0.5 pt-0.5">
-                      <p className="mt-2.5 line-clamp-2 min-h-[36px] text-[13px] font-bold leading-[18px]">
-                        {product.nom || "Produit"}
-                      </p>
-
-                      <div className="mt-1.5 flex min-h-[42px] flex-col justify-center">
-                        {usdPriceExists && (
-                          <p className="truncate text-[15px] font-extrabold tracking-tight text-emerald-700 dark:text-emerald-400">
-                            {formatMoney(product.prix)} USD
-                          </p>
-                        )}
-
-                        {cdfPriceVisible && (
-                          <p className="mt-[3px] truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            {formatMoney(cdfPriceValue)} CDF
-                          </p>
-                        )}
-
-                        {!hasAnyPrice && (
-                          <p className="text-xs font-semibold italic text-slate-500 dark:text-slate-400">
-                            Prix sur demande
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-[9px] dark:border-slate-800">
-                        <span className="flex-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          Voir le produit
-                        </span>
-
-                        <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[9px] bg-[#E8F5EC] dark:bg-slate-800">
-                          <ChevronRight size={16} className="text-emerald-700" />
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex w-full flex-col items-center justify-center rounded-[20px] border border-slate-200 bg-white px-[22px] py-8 dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex h-[72px] w-[72px] items-center justify-center rounded-[22px] bg-slate-100 dark:bg-slate-800">
-                <Package size={37} className="text-slate-400" />
-              </div>
-
-              <p className="mt-4 text-center text-base font-bold">
-                Aucun produit disponible
-              </p>
-
-              <p className="mt-2 text-center text-[13px] leading-5 text-slate-500 dark:text-slate-400">
-                Cette boutique n'a pas encore ajouté de produits disponibles.
-              </p>
-
-              <button
-                type="button"
-                onClick={openWhatsApp}
-                className="mt-[18px] flex items-center justify-center gap-2 rounded-[13px] bg-emerald-600 px-5 py-[13px] text-[13px] font-bold text-white transition hover:bg-emerald-700 active:scale-95"
-              >
-                <MessageCircle size={17} />
-                Contacter la boutique
-              </button>
-            </div>
-          )}
-        </section>
-
-        {/* PIED DE PAGE */}
-
-        <footer className="mx-4 mt-1 flex items-center rounded-[18px] border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[13px] bg-[#E8F5EC] dark:bg-slate-800">
-            <Store size={19} className="text-emerald-700" />
-          </div>
-
-          <div className="ml-3 flex-1">
-            <p className="text-[13px] font-extrabold text-emerald-700 dark:text-emerald-400">
-              Marchiva
-            </p>
-            <p className="mt-[3px] text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-              Découvrez les boutiques et comparez les produits.
-            </p>
-          </div>
-        </footer>
-
-        <div className="h-10" />
-      </main>
-
-      {/* MESSAGE TEMPORAIRE */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed left-1/2 top-5 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
-        >
-          <div
-            className={`flex items-start gap-3 rounded-2xl border bg-white px-4 py-3 shadow-xl dark:bg-slate-900 ${
-              toast.type === "success"
-                ? "border-emerald-200 dark:border-emerald-900"
-                : "border-red-200 dark:border-red-900"
-            }`}
-          >
-            {toast.type === "success" ? (
-              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-500" />
-            ) : (
-              <X size={20} className="mt-0.5 shrink-0 text-red-500" />
-            )}
-
+        <div className="mt-8 grid gap-8 lg:grid-cols-[300px_1fr] lg:items-start">
+          {/* Informations */}
+          <aside className="space-y-5 rounded-2xl border border-neutral-200 bg-white p-5 lg:sticky lg:top-4">
             <div>
-              <p className="text-sm font-extrabold">{toast.title}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {toast.message}
+              <h2 className="font-extrabold">À propos</h2>
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-neutral-600">
+                {store.description?.trim() ||
+                  "Cette boutique propose des produits sur Marchiva. Contactez le commerçant pour obtenir plus d'informations."}
               </p>
             </div>
+            <InfoRow Icon={MapPin} label="Adresse" value={buildAddress(store) || "Adresse non renseignée"} />
+            <InfoRow Icon={Clock3} label="Horaires d'ouverture" value={store.horaires?.trim() || "Horaires non renseignés"} />
+            {rate > 0 && (
+              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
+                Taux de la boutique : 1 $ = {formatter.format(rate)} FC
+              </p>
+            )}
+          </aside>
+
+          {/* Catalogue */}
+          <main className="min-w-0">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="border-l-4 border-emerald-600 pl-3 text-2xl font-extrabold">Nos produits</h2>
+              {products.length > 0 && (
+                <label className="flex items-center gap-2 rounded-xl border-2 border-emerald-600/20 bg-white px-3 focus-within:border-emerald-600">
+                  <Search size={17} className="text-emerald-700" />
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Chercher dans la boutique"
+                    aria-label="Chercher dans la boutique"
+                    className="w-full bg-transparent py-2.5 text-base outline-none sm:text-sm"
+                  />
+                </label>
+              )}
+            </div>
+
+            {visibleProducts.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                {visibleProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} rate={rate} />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-emerald-300 bg-white px-6 py-10 text-center">
+                <Package size={38} className="mx-auto text-emerald-700" />
+                <p className="mt-3 font-bold">
+                  {products.length ? "Aucun produit ne correspond" : "Aucun produit disponible"}
+                </p>
+                <button type="button" onClick={openWhatsApp} className="mt-4 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">
+                  Contacter la boutique
+                </button>
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
+
+      {toast && (
+        <div role="status" className="fixed left-1/2 top-4 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 gap-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-xl">
+          {toast.type === "success" ? (
+            <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
+          ) : (
+            <X size={20} className="shrink-0 text-red-600" />
+          )}
+          <div>
+            <p className="text-sm font-extrabold">{toast.title}</p>
+            <p className="text-xs text-neutral-600">{toast.message}</p>
           </div>
         </div>
       )}
